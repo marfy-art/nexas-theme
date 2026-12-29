@@ -225,6 +225,7 @@ body.moving,body.moving *{cursor:grabbing!important}body.moving :is(#isle,.put){
 #tray{position:fixed;z-index:90;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(var(--vw,100vw) - 32px);padding:14px 16px;border-radius:30px;background:var(--solid);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);display:grid;gap:12px;animation:rise .45s var(--spring)}@keyframes rise{from{opacity:0;transform:translateX(-50%) translateY(26px)}}
 #tray>.row{flex-wrap:wrap;gap:8px}#tray>.row>.grow{min-width:190px}#tray .set{display:flex;flex-wrap:wrap;gap:8px}
 #tray .set button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 15px 0 9px;border-radius:99px;font-size:14px;font-weight:600;background:var(--pane3);transition:transform .35s var(--spring)}#tray .set button:active{transform:scale(.95)}
+#mini .num{white-space:nowrap}#tray .parts{flex-wrap:nowrap;align-items:center}#tray .parts>span{flex:none;width:104px;padding-left:6px}#tray .parts .set button{min-height:38px;font-size:13px;padding:0 12px 0 7px}#rail[hidden]{display:none!important}@media(max-width:700px){#tray{max-height:62vh;overflow:auto}#tray .parts{flex-wrap:wrap}}
 #tray .set button[aria-pressed=false]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hair);color:var(--ink2)}#tray .set button[aria-pressed=false] .ic{opacity:.45}
 
 /* papers in the air */
@@ -644,20 +645,20 @@ const goo=(a,c='')=>`<div class="goo ${c}"><div class="sh" aria-hidden="true">${
 const hm=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 let itab='home';
 function miniHTML(){
-  const n=notes.length,f=`<span style="padding-left:4px">${icon('launch',21)}</span>`,nb=n?`<i class="nb" title="${n} notifications">${n}</i>`:'',b=`${S.wifi?gi('wifi'):S.air?gi('plane'):''}<span class="bat" title="${bat}%"><i style="width:${bat}%"></i></span>`,j=active();
+  const n=notes.length,f=`<span style="padding-left:4px">${icon('launch',21)}</span>`,nb=n?`<i class="nb" title="${n} notifications">${n}</i>`:'',T=isOff('i:time')?'':`<b class="num">${hm()}</b>`,wf=isOff('i:wifi')?'':S.wifi?gi('wifi'):S.air?gi('plane'):'',bt=isOff('i:bat')?'':`<span class="bat" title="${bat}%"><i style="width:${bat}%"></i></span>`,b=wf+bt,less=(T?0:62)+(wf?0:14)+(bt?0:22),j=active();
   if(launching)return[264,`${f}<b class="cut grow">Opening ${esc(launching.name)}</b><span class="num">${launching.i} of ${launching.n}</span>`,launching.i/launching.n*100];
   if(osd)return[230,`<span style="padding-left:6px;display:grid">${gi(osd.k==='bri'?'sun':osd.v?'vol':'mute')}</span><b class="grow">${osd.k==='bri'?'Brightness':'Volume'}</b><b class="num">${osd.v}%</b>`,osd.v];
   if(j)return[306,`${f}<b class="cut grow">${esc(j.name)}</b><span class="num">${j.st==='pause'?'Paused':speed.toFixed(0)+' MB/s'}</span><b class="num">${pct(j)}%</b>`,pct(j)];
-  if(song.on)return[focus.on?330:300,`${art(song.i,27)}<b class="cut grow">${SONGS[song.i][0]}</b><span class="bars on"><i></i><i></i><i></i><i></i></span>${focus.on?`<b class="num">${mm(focus.left)}</b>`:`<b class="num">${hm()}</b>`}${nb}${b}`,0];
-  if(focus.on)return[230,`${f}<b class="grow">Focus</b><b class="num">${mm(focus.left)}</b>${nb}${b}`,100-focus.left/15];
-  return[n?206:182,`${f}<b class="num grow">${hm()}</b>${nb}${b}`,0];
+  if(song.on&&!isOff('i:song'))return[(focus.on?330:300)-less+(focus.on&&!T?62:0),`${art(song.i,27)}<b class="cut grow">${SONGS[song.i][0]}</b><span class="bars on"><i></i><i></i><i></i><i></i></span>${focus.on?`<b class="num">${mm(focus.left)}</b>`:T}${nb}${b}`,0];
+  if(focus.on)return[230-less+(T?0:62),`${f}<b class="grow">Focus</b><b class="num">${mm(focus.left)}</b>${nb}${b}`,100-focus.left/15];
+  return[Math.max(64,(n?206:182)-less),`${f}<b class="num grow">${isOff('i:time')?'':hm()}</b>${nb}${b}`,0];
 }
 const swatches=()=>`<div class="sw" role="group" aria-label="Theme colour">${Object.entries(THEMES).map(([k,[n,a,,c,d]])=>`<button data-do="theme" data-v="${k}" aria-pressed="${S.theme===k}" aria-label="${n}" title="${n}" style="--s1:${a};--s2:${c};--s3:${d}"></button>`).join('')}</div>`;
 const tgl=(k,g,n,sub='')=>`<button class="tg" data-do="tog" data-v="${k}" aria-pressed="${!!S[k]}">${gi(g)}<span class="grow">${n}${sub?`<small class="cut">${esc(sub)}</small>`:''}</span></button>`;
 function fullHTML(){
   const ids=[...new Set([...S.pins,...running])],j=active(),[a,b]=SONGS[song.i];
-  return`<div class="zm"><div class="row"><div class="grow"><b class="dot num" style="font-size:34px;line-height:1">${hm()}</b><br><span class="dim">${new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}, battery ${bat}%</span></div><div class="seg" role="group" aria-label="Island page">${[['home','Now'],['ctl','Controls']].map(([k,n])=>`<button data-do="itab" data-v="${k}" aria-pressed="${itab===k}">${n}</button>`).join('')}</div><button class="sq" data-do="small" aria-label="Close island">${G.up}</button></div>${itab==='home'?`
-  <div class="player"><div class="row">${art(song.i,46)}<div class="grow"><b class="cut" style="display:block;font-size:16px">${a}</b><span class="sm dim">${b}</span></div>${goo([{h:G.prev,do:'prev',a:'Previous song'},{h:song.on?G.pause:G.play,do:'play',a:song.on?'Pause':'Play',f:1.4},{h:G.next,do:'next',a:'Next song'}])}</div><div class="row" style="margin-top:12px;gap:10px"><div class="ticks">${'<i></i>'.repeat(61)}<input id="seek" type="range" min="0" max="${song.len}" aria-label="Song position"></div><span class="sm num at"></span></div></div>
+  return`<div class="zm"><div class="row"><div class="grow"><b class="dot num" style="font-size:34px;line-height:1">${hm()}</b><br><span class="dim">${new Date().toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}, battery ${bat}%</span></div><div class="seg" role="group" aria-label="Island page">${[['home','Now'],['ctl','Controls']].map(([k,n])=>`<button data-do="itab" data-v="${k}" aria-pressed="${itab===k}">${n}</button>`).join('')}</div><button class="sq" data-do="small" aria-label="Close island">${G.up}</button></div>${itab==='home'?`${isOff('i:song')?'':`
+  <div class="player"><div class="row">${art(song.i,46)}<div class="grow"><b class="cut" style="display:block;font-size:16px">${a}</b><span class="sm dim">${b}</span></div>${goo([{h:G.prev,do:'prev',a:'Previous song'},{h:song.on?G.pause:G.play,do:'play',a:song.on?'Pause':'Play',f:1.4},{h:G.next,do:'next',a:'Next song'}])}</div><div class="row" style="margin-top:12px;gap:10px"><div class="ticks">${'<i></i>'.repeat(61)}<input id="seek" type="range" min="0" max="${song.len}" aria-label="Song position"></div><span class="sm num at"></span></div></div>`}
   <div class="dock">${ids.map(id=>{const a=appOf(id);return`<button class="app ${running.includes(id)?'run':''}" data-do="app" data-v="${esc(id)}" data-cm="app:${esc(id)}">${disc(a.k,32)}<em></em><span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`}).join('')}<button class="app" data-do="apps">${disc('apps',32)}<em></em><span>All apps</span></button></div>
   ${j?`<div class="note"><span class="ring"></span><div class="grow"><b class="cut" style="display:block">${esc(j.name)}</b><span class="sm dim num tsp"></span></div><button class="lnk" data-do="win" data-v="share">View</button></div>`:''}
   ${notes.length?`<div class="row" style="margin-top:14px"><b class="grow">Notifications</b><button class="lnk" data-do="nclear">Clear all</button></div>`:''}${notes.slice(0,j?1:2).map((n,i)=>`<div class="note">${disc(n.k,25)}<button class="body" data-do="note" data-v="${i}"><b class="cut" style="display:block">${esc(n.t)}</b><span class="sm dim cut" style="display:block">${esc(n.s)}</span></button><button class="sq" data-do="clear" data-v="${i}" aria-label="Dismiss ${esc(n.t)}">${G.x}</button></div>`).join('')||'<p class="sm dim" style="margin:14px 4px 0">No new notifications</p>'}${notes.length>2?`<p class="sm dim" style="margin:10px 6px 0">${notes.length-(j?1:2)} more</p>`:''}`:`
@@ -714,8 +715,8 @@ for(const ev of['pointerup','pointercancel'])addEventListener(ev,()=>{if(wd?.k){
 
 const RAIL=[['apps','Apps and search'],['files','Files'],['share','Share with phone'],['launch','One click open'],['look','Colour, wallpaper, clock']];
 function rail(){
-  const r=$('#rail');if(!r.firstChild)r.innerHTML='<i class="ball"></i>'+RAIL.map(([k,n])=>`<button data-do="${k==='apps'?'apps':k==='files'?'app':'win'}" data-v="${k}" aria-label="${n}">${icon(k,28)}<span>${n}</span></button>`).join('');
-  const p=RAIL.findIndex(([k])=>TITLE[k]&&win(k)),i=$('#drawer')?0:p,b=$('.ball',r);b.style.opacity=i<0?0:1;document.body.toggleAttribute('data-panel',p>=0);
+  const r=$('#rail'),R=RAIL.filter(([k])=>!isOff('r:'+k)),all=R.map(x=>x[0]).join();r.hidden=!R.length;if(r._all!==all){r._all=all;r.innerHTML='<i class="ball"></i>'+R.map(([k,n])=>`<button data-do="${k==='apps'?'apps':k==='files'?'app':'win'}" data-v="${k}" aria-label="${n}">${icon(k,28)}<span>${n}</span></button>`).join('')}
+  const p=R.findIndex(([k])=>TITLE[k]&&win(k)),i=$('#drawer')?R.findIndex(([k])=>k==='apps'):p,b=$('.ball',r);b.style.opacity=i<0?0:1;document.body.toggleAttribute('data-panel',p>=0);
   if(i>=0){const s=48;b.style.transform=innerWidth>700?`translateY(${i*s}px)`:`translateX(${i*s}px)`}
 }
 
@@ -828,33 +829,34 @@ function meter(){
 /* ---------- arrange the desktop: move, select together, hide and bring back ---------- */
 const CARD={clock:['Clock','calendar'],oneC:['One click open','launch'],focus:['Focus','tasks'],icons:['Desktop files','files'],rail:['Side bar','apps'],isle:['Island','music'],tag:['Search tip','notes']};
 let held=new Set(),tray=null,trayT,past=[],mv=null,skip=false;
-S.pos??={};S.hid??=[];
-const roomy=()=>innerWidth>700,elOf=k=>k.startsWith('f:')?$(`#icons [data-v="${k.slice(2)}"]`):$('#'+k);
+S.pos??={};S.pos2??={};S.hid??=[];
+const roomy=()=>innerWidth>700,PL=()=>roomy()?S.pos:S.pos2,elOf=k=>k.startsWith('f:')?$(`#icons [data-v="${k.slice(2)}"]`):$('#'+k);
 const nameOf=k=>k.startsWith('f:')?fget(k.slice(2))?.n||'File':CARD[k][0];
+const PART={'i:song':['Song','music'],'i:time':['Time','calendar'],'i:wifi':['Wi-Fi','browser'],'i:bat':['Battery','settings'],'r:apps':['Apps','apps'],'r:files':['Files','files'],'r:share':['Share','share'],'r:launch':['One click','launch'],'r:look':['Colours','look']}; // small things inside the island and the side bar
 const isOff=k=>k==='icons'?!S.icons:S.hid.includes(k);
 const seenKeys=()=>[...Object.keys(CARD).filter(k=>k!=='icons'),...$$('#icons .fi').map(e=>'f:'+e.dataset.v)].filter(k=>{const e=elOf(k);return e&&!e.classList.contains('off')&&e.getClientRects().length});
 const box=k=>{if(k==='isle'){const s=elOf(k).style;return{x:parseFloat(s.left),y:parseFloat(s.top),w:parseFloat(s.width),h:parseFloat(s.height)}}const r=elOf(k).getBoundingClientRect(),z=S.size;return{x:r.left/z,y:r.top/z,w:r.width/z,h:r.height/z}};
 const hit=(a,b,g=0)=>a.x<b.x+b.w+g&&b.x<a.x+a.w+g&&a.y<b.y+b.h+g&&b.y<a.y+a.h+g;
 function setBox(k,x,y,b){const W=iw()-b.w,H=ih()-b.h;x=clamp(x,0,Math.max(0,W));y=clamp(y,0,Math.max(0,H));
-  if(k==='isle')S.isle={x:(x+b.w/2)/iw(),y:Math.max(12,y)};else S.pos[k]={...S.pos[k],x:W>0?x/W:0,y:H>0?y/H:0}} // kept as a share of the free space, so cards stay at the edges on any screen
+  if(k==='isle')S.isle={x:(x+b.w/2)/iw(),y:Math.max(12,y)};else PL()[k]={...PL()[k],x:W>0?x/W:0,y:H>0?y/H:0}} // kept as a share of the free space, so cards stay at the edges on any screen
 function arrange(){
   for(const k in CARD)if(k!=='icons'&&k!=='isle')elOf(k)?.classList.toggle('off',isOff(k));
   for(const e of $$('#icons .fi'))e.classList.toggle('off',S.hid.includes('f:'+e.dataset.v));
-  for(const k of[...Object.keys(CARD).filter(k=>k!=='icons'&&k!=='isle'),...$$('#icons .fi').map(e=>'f:'+e.dataset.v)]){const e=elOf(k),p=S.pos[k],on=!!p&&roomy();e.classList.toggle('put',on);e.classList.toggle('held',held.has(k));
+  for(const k of[...Object.keys(CARD).filter(k=>k!=='icons'&&k!=='isle'),...$$('#icons .fi').map(e=>'f:'+e.dataset.v)]){const e=elOf(k),p=PL()[k],on=!!p;e.classList.toggle('put',on);e.classList.toggle('held',held.has(k));
     if(!on){e.style.left=e.style.top=e.style.right=e.style.bottom='';if(e.style.zIndex)e.style.zIndex='';continue}
-    e.style.right=e.style.bottom='auto';e.style.left=p.x*Math.max(0,iw()-e.offsetWidth)+'px';e.style.top=p.y*Math.max(0,ih()-e.offsetHeight)+'px';e.style.zIndex=p.z||'';if(k==='rail')e.classList.toggle('flip',p.x>.5)}
+    e.style.right=e.style.bottom='auto';e.style.left=p.x*Math.max(0,iw()-e.offsetWidth)+'px';e.style.top=p.y*Math.max(0,ih()-e.offsetHeight)+'px';e.style.zIndex=p.z||'';if(k==='rail')e.classList.toggle('flip',roomy()&&p.x>.5)}
   $('#isle').classList.toggle('held',held.has('isle'))}
 // The first move turns the automatic layout into fixed places, so nothing else jumps.
-function pin(){const b=seenKeys().filter(k=>k!=='isle'&&!S.pos[k]).map(k=>[k,box(k)]);for(const[k,r]of b)setBox(k,r.x,r.y,r)}
+function pin(){const b=seenKeys().filter(k=>k!=='isle'&&!PL()[k]).map(k=>[k,box(k)]);for(const[k,r]of b)setBox(k,r.x,r.y,r)}
 function newcomers(){ // things that appear after the layout was fixed get a free spot
-  if(!roomy()||!Object.keys(S.pos).length)return;let any=false;
-  for(const k of seenKeys())if(k!=='isle'&&!S.pos[k]){const b=box(k),o=seenKeys().filter(x=>x!==k&&(S.pos[x]||x==='isle')).map(box),free=(x,y)=>x>=0&&y>=0&&x+b.w<=iw()&&y+b.h<=ih()&&!o.some(r=>hit({...b,x,y},r,6));let at=[b.x,b.y];
-    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=96;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
+  if(!Object.keys(PL()).length)return;let any=false;
+  for(const k of seenKeys())if(k!=='isle'&&!PL()[k]){const b=box(k),o=seenKeys().filter(x=>x!==k&&(PL()[x]||x==='isle')).map(box),free=(x,y)=>x>=0&&y>=0&&x+b.w<=iw()&&y+b.h<=ih()&&!o.some(r=>hit({...b,x,y},r,6));let at=[b.x,b.y];
+    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=roomy()?96:16;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
     setBox(k,...at,b);any=true}
   if(any){save();arrange()}}
-const note1=()=>{past.push(JSON.stringify([S.pos,S.hid,S.isle,S.icons]));if(past.length>40)past.shift()};
-const relay=()=>{save();icons();arrange();isle();trayDraw()};
-function undoMove(){const p=past.pop();if(!p)return;[S.pos,S.hid,S.isle,S.icons]=JSON.parse(p);held.clear();relay();newcomers()}
+const note1=()=>{past.push(JSON.stringify([S.pos,S.hid,S.isle,S.icons,S.pos2]));if(past.length>40)past.shift()};
+const relay=()=>{save();rail();icons();arrange();isle();trayDraw()};
+function undoMove(){const p=past.pop();if(!p)return;[S.pos,S.hid,S.isle,S.icons,S.pos2]=JSON.parse(p);held.clear();relay();newcomers()}
 function hold(l){held=new Set(l);arrange();trayDraw()}
 function show(k,on){if(k==='icons')S.icons=on;if(k==='icons'&&on)S.hid=S.hid.filter(x=>!x.startsWith('f:'));if(k!=='icons'){S.hid=S.hid.filter(x=>x!==k);if(!on)S.hid.push(k)}}
 function hide(l){note1();l.forEach(k=>show(k,false));held.clear();openTray(7000);relay()}
@@ -864,15 +866,15 @@ function trayDraw(){let t=$('#tray');if(!tray&&!held.size){t?.remove();return}
   const n=held.size,hf=S.hid.filter(k=>k.startsWith('f:')&&fget(k.slice(2))?.in==='desktop').length;
   keep(t,n?`<div class="row"><b class="grow" style="padding:0 14px 0 6px">${n===1?esc(nameOf([...held][0])):n+' selected'}</b><div class="set"><button data-do="lineup" ${n>1?'':'hidden'} style="padding-left:15px">Line up</button><button data-do="hidesel" style="padding-left:15px">Hide</button></div><button class="sq" data-do="unhold" aria-label="Clear selection">${G.x}</button></div>`
    :`<div class="row"><div class="grow"><b>Your desktop</b><br><span class="sm dim">Click to show or hide. Drag anything to move it.</span></div><button class="ib" data-do="allcards" data-v="1">Show all</button><button class="ib" data-do="allcards">Hide all</button><button class="ib" data-do="undomv" ${past.length?'':'disabled'}>Undo</button><button class="ib" data-do="resetmv">Reset places</button><button class="sq" data-do="untray" aria-label="Close">${G.x}</button></div>
-    <div class="set">${Object.entries(CARD).map(([k,[t,i]])=>`<button data-do="card" data-v="${k}" aria-pressed="${!isOff(k)}">${icon(i,26)}${t}</button>`).join('')}${hf&&S.icons?`<button data-do="unfile" aria-pressed="false">${icon('files',26)}${hf} hidden ${hf===1?'file':'files'}</button>`:''}</div>`)}
+    <div class="set">${Object.entries(CARD).map(([k,[t,i]])=>`<button data-do="card" data-v="${k}" aria-pressed="${!isOff(k)}">${icon(i,26)}${t}</button>`).join('')}${hf&&S.icons?`<button data-do="unfile" aria-pressed="false">${icon('files',26)}${hf} hidden ${hf===1?'file':'files'}</button>`:''}</div>${[['isle','i:','In the island'],['rail','r:','In the side bar']].filter(([k])=>!isOff(k)).map(([,p,t])=>`<div class="row parts"><span class="sm dim">${t}</span><div class="set">${Object.entries(PART).filter(([k])=>k.startsWith(p)).map(([k,[n,i]])=>`<button data-do="card" data-v="${k}" aria-pressed="${!isOff(k)}">${icon(i,20)}${n}</button>`).join('')}</div></div>`).join('')}`)}
 const lines=(x,y)=>{$$('.line-x,.line-y').forEach(e=>e.remove());if(x!=null){const e=document.createElement('i');e.className='line-x';e.style.left=x+'px';document.body.append(e)}if(y!=null){const e=document.createElement('i');e.className='line-y';e.style.top=y+'px';document.body.append(e)}};
 const keyAt=t=>{const f=t.closest?.('#icons .fi');if(f)return'f:'+f.dataset.v;for(const k in CARD)if(k!=='icons'&&t.closest?.('#'+k))return k};
-addEventListener('pointerdown',e=>{skip=false;if(e.button||!roomy()||$('#sys')||over||drawer())return;const t=e.target,k=keyAt(t),x=e.clientX/S.size,y=e.clientY/S.size;
+addEventListener('pointerdown',e=>{skip=false;if(e.button||$('#sys')||over||drawer())return;const t=e.target,k=keyAt(t),x=e.clientX/S.size,y=e.clientY/S.size;
   if(k){if(t.closest('input'))return;if(k==='isle'){if(!(held.has(k)&&held.size>1)||big||ask)return;e.stopPropagation()}mv={k,x,y,add:e.shiftKey||e.ctrlKey||e.metaKey,id:e.pointerId}}
-  else if(t.matches('html,body,#desk,#side,#perch,#icons,#wall,#wall *,#dim'))mv={x,y,box:true,was:e.shiftKey||e.ctrlKey||e.metaKey?[...held]:[],id:e.pointerId}},true);
+  else if(roomy()&&t.matches('html,body,#desk,#side,#perch,#icons,#wall,#wall *,#dim'))mv={x,y,box:true,was:e.shiftKey||e.ctrlKey||e.metaKey?[...held]:[],id:e.pointerId}},true);
 addEventListener('pointermove',e=>{if(!mv||e.pointerId!==mv.id)return;const x=e.clientX/S.size,y=e.clientY/S.size,dx=x-mv.x,dy=y-mv.y;
   if(!mv.go){if(Math.hypot(dx,dy)<6)return;mv.go=true;closeMenu();
-    if(!mv.box){note1();pin();if(!held.has(mv.k))held.clear();const l=held.size?[...held]:[mv.k];const top=Math.max(0,...Object.values(S.pos).map(p=>p.z||0));l.forEach(k=>{if(S.pos[k])S.pos[k].z=Math.min(top+1,19)});if(top>17)for(const p of Object.values(S.pos))p.z=Math.max(0,(p.z||0)-12);
+    if(!mv.box){note1();pin();if(!held.has(mv.k))held.clear();const l=held.size?[...held]:[mv.k];const top=Math.max(0,...Object.values(PL()).map(p=>p.z||0));l.forEach(k=>{if(PL()[k])PL()[k].z=Math.min(top+1,19)});if(top>17)for(const p of Object.values(PL()))p.z=Math.max(0,(p.z||0)-12);
       mv.l=l.map(k=>[k,box(k)]);mv.o=seenKeys().filter(k=>!l.includes(k)).map(box);const X=mv.l.map(q=>q[1]);mv.b={x:Math.min(...X.map(b=>b.x)),y:Math.min(...X.map(b=>b.y)),r:Math.max(...X.map(b=>b.x+b.w)),d:Math.max(...X.map(b=>b.y+b.h))};trayDraw()}
     document.body.classList.add('moving')}
   if(mv.box){let a=$('#lasso');if(!a){a=document.createElement('div');a.id='lasso';document.body.append(a)}const b={x:Math.min(x,mv.x),y:Math.min(y,mv.y),w:Math.abs(dx),h:Math.abs(dy)};Object.assign(a.style,{left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'});
@@ -917,8 +919,8 @@ const DO={
  match(){S.match=!S.match;save();paint();draw('look')},
  wall(v){const m=real();S.wall[m]=v;S.match=true;if(own)own.use[m]=false;err='';save();paint();draw('look')},
  upload(){$('#fileWall').click()},center(){S.isle=null;save();isle()},
- lineup(){straighten()},hidesel(){hide([...held])},unhold(){hold([])},untray(){tray=null;clearTimeout(trayT);trayDraw()},undomv(){clearTimeout(trayT);undoMove()},resetmv(){clearTimeout(trayT);note1();S.pos={};S.isle=null;relay()},
- card(v){clearTimeout(trayT);note1();show(v,isOff(v));relay();newcomers()},unfile(){clearTimeout(trayT);note1();S.hid=S.hid.filter(k=>!k.startsWith('f:'));relay();newcomers()},allcards(v){clearTimeout(trayT);note1();for(const k in CARD)show(k,!!v);relay();newcomers()},
+ lineup(){straighten()},hidesel(){hide([...held])},unhold(){hold([])},untray(){tray=null;clearTimeout(trayT);trayDraw()},undomv(){clearTimeout(trayT);undoMove()},resetmv(){clearTimeout(trayT);note1();S[roomy()?'pos':'pos2']={};S.isle=null;relay()},
+ card(v){clearTimeout(trayT);note1();show(v,isOff(v));relay();newcomers()},unfile(){clearTimeout(trayT);note1();S.hid=S.hid.filter(k=>!k.startsWith('f:'));relay();newcomers()},allcards(v){clearTimeout(trayT);note1();if(v)S.hid=S.hid.filter(k=>!PART[k]);for(const k in CARD)show(k,!!v);relay();newcomers()},
  arrange(){big=false;for(const k of['share','launch','look'])win(k)?.remove();rail();isle();openTray()},
  reset(){try{localStorage.removeItem('nexusProto5')}catch{}location.reload()},
  allow(){const d=ask?.dev;ask=null;isle();if(d)api('allow',{id:d})},deny(){const d=ask?.dev;ask=null;isle();if(d)api('deny',{id:d})},
@@ -1027,7 +1029,7 @@ const closeMenu=()=>$('#menu')?.remove();
 function menu(x,y,items){closeMenu();mi=items;const m=document.createElement('div');m.id='menu';m.className='glass';m.setAttribute('role','menu');m.innerHTML=items.map((t,i)=>t?`<button role="menuitem" data-do="mi" data-v="${i}">${esc(t[0])}</button>`:'<hr>').join('');document.body.append(m);
   m.style.left=clamp(x/S.size,8,iw()-m.offsetWidth-8)+'px';m.style.top=clamp(y/S.size,8,ih()-m.offsetHeight-8)+'px';$('button',m).focus({focusVisible:false})}
 const CM={
-  w:k=>[...(k==='clock'?[['Change clock',()=>{tab='clock';open('look')}]]:k==='oneC'?[['Edit folders',()=>open('launch')]]:[]),held.has(k)&&held.size>1?[`Hide ${held.size} selected`,()=>hide([...held])]:['Hide '+nameOf(k).toLowerCase(),()=>hide([k])],...(S.pos[k]?[['Put back in its place',()=>{note1();delete S.pos[k];relay()}]]:[]),null,['Show or hide things',()=>DO.arrange()]],
+  w:k=>[...(k==='clock'?[['Change clock',()=>{tab='clock';open('look')}]]:k==='oneC'?[['Edit folders',()=>open('launch')]]:[]),held.has(k)&&held.size>1?[`Hide ${held.size} selected`,()=>hide([...held])]:['Hide '+nameOf(k).toLowerCase(),()=>hide([k])],...(PL()[k]?[['Put back in its place',()=>{note1();delete PL()[k];relay()}]]:[]),null,['Show or hide things',()=>DO.arrange()]],
   app:id=>[['Open',()=>openApp(id)],[S.pins.includes(id)?'Remove from island':'Pin to island',()=>{S.pins=S.pins.includes(id)?S.pins.filter(p=>p!==id):[...S.pins,id];save();isle()}],...S.sets.filter(s=>!s.apps.includes(id)).map(s=>['Add to '+s.name,()=>{s.apps.push(id);save();folders();draw('launch')}]),...(win(id)?[null,['Close window',()=>shut(id)]]:[])],
   win:id=>[['Fill screen',()=>snap(win(id),'max')],['Left half',()=>snap(win(id),'l')],['Right half',()=>snap(win(id),'r')],['Minimise',()=>DO.mini(id)],null,['Close',()=>shut(id)]],
   file:id=>{const f=fget(id);return f.in==='bin'?[['Restore',()=>DO.fback(id)],['Delete forever',()=>DO.fkill(id)]]:[['Open',()=>openFile(id)],...(f.t==='folder'?[]:[['Send to phone',()=>DO.fsend(id)]]),null,['Cut',()=>fclip={id:f.id,cut:true}],['Copy',()=>fclip={id:f.id}],['Rename',()=>DO.fren(id)],['Delete',()=>DO.fdel(id)],...(f.in==='desktop'?[held.has('f:'+id)&&held.size>1?[`Hide ${held.size} selected`,()=>hide([...held])]:['Hide from desktop',()=>hide(['f:'+id])]]:[])]},

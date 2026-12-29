@@ -102,8 +102,8 @@ Eta asol, namuna na.
 
 ### 4. Prototype
 
-- [ ] Island-er gaan, battery, Wi-Fi ar side bar-er button alada kore lukano
-- [ ] Choto screen-e (700px-er kom) card tene shorano
+- [x] Island-er gaan, battery, Wi-Fi ar side bar-er button alada kore lukano
+- [x] Choto screen-e (700px-er kom) card tene shorano
 - [ ] Notun character, example pele
 
 ### 5. Pore
