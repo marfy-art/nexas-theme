@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Share with phone - NEXUS</title><link rel="icon" href="data:,"><link rel="stylesheet" href="look.css">
+<style>
+body{font-size:15px}
+#app{max-width:1000px;margin:auto;padding:22px 24px 40px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+#isle{grid-column:1/-1;justify-self:center;border-radius:99px;padding:10px 20px;font-weight:600;font-size:14px;max-width:min(560px,100%);position:sticky;top:12px;z-index:5}
+#l,#r{display:grid;gap:18px}
+#ask{display:grid;gap:14px}#ask .code{font-size:40px;font-weight:600;line-height:1}
+#qr svg{display:block;width:100%;border-radius:20px}
+#pin{font-size:26px;font-weight:600;letter-spacing:.12em}
+#r .glass{display:grid;gap:12px}
+select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;background:var(--pane2);font:inherit;font-size:14px;color:inherit}option{color:#111;background:#fff}
+#off{grid-column:1/-1;justify-self:center;text-align:center;display:grid;gap:14px;justify-items:center;margin-top:14vh;padding:38px;max-width:460px}
+@media(max-width:800px){#app{grid-template-columns:minmax(0,1fr);padding:16px}#r{order:-1}#isle{order:-2}#qr{max-width:260px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="isle" class="glass cut" role="status">NEXUS share</div>
+  <section id="off" class="glass" hidden><h1>Sharing is off</h1><p class="dim" id="offNote"></p><button class="btn main" data-do="start">Start sharing</button></section>
+  <div id="l">
+    <section id="ask" class="glass" role="alert" hidden></section>
+    <section id="drop"><button class="fold" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
+    <section class="glass" id="outBox" hidden><h2>Ready for the phone</h2><ul id="outs"></ul></section>
+    <section class="glass"><form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link to the phone" aria-label="Text to send"></textarea><button class="btn main">Send</button></form></section>
+    <section class="glass"><div class="row"><h2 class="grow">Activity</h2><button class="btn min" data-do="clear" id="clear">Clear</button><button class="btn min" data-do="folder">Open folder</button></div><p class="sm dim" id="none">Files from the phone are saved in Downloads, in the NEXUS folder.</p><ul id="items"></ul></section>
+  </div>
+  <div id="r">
+    <section class="glass"><div><h1>Share with phone</h1><p class="sm dim">Scan with the phone camera. No app, no internet.</p></div><div id="qr"></div>
+      <div><p class="sm dim">Or open <b id="addr" style="user-select:text"></b> on the phone and type this PIN</p><p id="pin" class="num"></p></div>
+      <label class="sm dim" id="ipBox">Network<select id="ip"></select></label>
+      <p class="sm bad" id="noNet" hidden>This laptop is not on a network. Join the same Wi-Fi as the phone.</p></section>
+    <section class="glass"><h2>Phones</h2><p class="sm dim" id="noDev">No phone connected yet.</p><ul id="devs"></ul><p class="sm dim">Use this on Wi-Fi you trust. Files are not encrypted on the way.</p><button class="btn" data-do="stop">Stop sharing</button></section>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+let V = null
+const call = async (p, body = {}) => { const r = await fetch('/api/' + p, { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify(body) }).catch(() => null); if (!r) return fail('NEXUS share is not running. Start it again.'); if (!r.ok) fail((await r.json().catch(() => ({}))).error); return r.ok }
+let failT; const fail = t => { $('#err').textContent = t || 'Something went wrong.'; clearTimeout(failT); failT = setTimeout(() => ($('#err').textContent = ''), 8000) }
+document.onclick = async e => {
+  const b = e.target.closest('[data-do]'); if (!b) return
+  if (b.dataset.do === 'copy') { b.textContent = await copy(V.items.find(i => i.id === b.dataset.id).text) ? 'Copied' : 'Could not copy'; setTimeout(() => (b.textContent = 'Copy'), 1600); return }
+  b.disabled = true; await call(b.dataset.do, { id: b.dataset.id }); b.disabled = false
+}
+const nameRow = (name, sub, tail) => `<div class="row"><div class="grow"><b class="cut" style="display:block" title="${esc(name)}">${esc(name)}</b><span class="sm dim num" data-s>${sub}</span></div>${tail}</div>`
+let shownIps = '', shownQr = ''
+function show(v) {
+  V = v
+  $('#off').hidden = v.on; $('#l').hidden = $('#r').hidden = !v.on
+  $('#offNote').textContent = v.note || 'No phone can reach this laptop now.'
+  isle(); if (!v.on) return
+  if (shownQr !== v.qr) $('#qr').innerHTML = shownQr = v.qr
+  $('#addr').textContent = `${v.ip}:${v.port}`; $('#pin').textContent = v.pin.replace(/(...)/, '$1 ')
+  $('#noNet').hidden = !!v.ip; $('#pin').parentElement.hidden = !v.ip; $('#ipBox').hidden = v.ips.length < 2
+  const k = JSON.stringify([v.ips, v.ip]); if (k !== shownIps) { shownIps = k; $('#ip').innerHTML = v.ips.map(a => `<option value="${a.ip}" ${a.ip === v.ip ? 'selected' : ''}>${esc(a.name)} · ${a.ip}</option>`).join('') }
+  const w = v.devs.filter(d => d.status === 'wait'), a = $('#ask'), h = w.map(d => `<div class="row"><b class="code num">${d.code}</b><div class="grow"><h2>${esc(d.name)} wants to connect</h2><p class="sm dim">Allow it only if the phone shows ${d.code}.</p></div><button class="btn" data-do="deny" data-id="${d.id}">Deny</button><button class="btn main" data-do="allow" data-id="${d.id}">Allow</button></div>`).join('')
+  a.hidden = !h; if (a.src !== h) { a.innerHTML = a.src = h }
+  const ok = v.devs.filter(d => d.status === 'ok'); $('#noDev').hidden = ok.length > 0
+  list($('#devs'), ok.map(d => [d.id, nameRow(d.name, d.online ? 'Connected' : 'Out of reach', `<button class="btn min" data-do="deny" data-id="${d.id}" aria-label="Remove ${esc(d.name)}">Remove</button>`)]))
+  $('#outBox').hidden = !v.out.length && !Q.length
+  list($('#outs'), [...Q.map(q => [q.id, nameRow(q.f.name, `Getting ready ${Math.floor(q.p * 100)}%`, '')]), ...v.out.map(o => [o.id, nameRow(o.name, size(o.size), `<button class="btn min" data-do="unshare" data-id="${o.id}" aria-label="Remove ${esc(o.name)}">Remove</button>`)])])
+  $('#none').hidden = v.items.length > 0; $('#clear').hidden = !v.items.length
+  list($('#items'), [...v.items].reverse().map(i => {
+    if (i.kind === 'text') return [i.id, `<div class="row"><div class="grow"><p class="note">${esc(i.text)}</p><span class="sm dim">${i.dir === 'in' ? 'From ' + esc(i.dev) : 'Sent to phone'}</span></div><button class="btn min" data-do="copy" data-id="${i.id}">Copy</button></div>`]
+    const on = i.state === 'active' || i.state === 'paused'
+    return [i.id, nameRow(i.name, '', on && i.dir === 'in' ? `<button class="btn min" data-do="cancel" data-id="${i.id}">Cancel</button>` : '') + (on ? '<div class="bar"><i></i></div>' : ''), e => {
+      const who = i.dir === 'in' ? 'from ' + i.dev : 'to ' + i.dev
+      const t = i.state === 'active' ? `${size(i.live)} of ${size(i.size)} ${who}${i.speed > 1e4 ? ` · ${size(i.speed)}/s · ${left((i.size - i.live) / i.speed)}` : ''}` : { paused: `Paused at ${size(i.live)}. It goes on when the phone is back.`, done: `${size(i.size)} ${who}`, stopped: 'Cancelled', failed: 'Failed. Check the free space on this laptop.' }[i.state]
+      const s = e.querySelector('[data-s]'); if (s.textContent !== t) s.textContent = t
+      const b = e.querySelector('.bar i'); if (b) b.style.transform = `scaleX(${i.size ? i.live / i.size : 1})`
+    }]
+  }))
+}
+function isle() {
+  const v = V, go = v?.items.filter(i => i.state === 'active' && i.kind === 'file') || [], a = go.at(-1), d = v?.items.at(-1)
+  const t = !v || !up ? 'NEXUS share is not running' : !v.on ? 'Sharing is off' : v.devs.some(d => d.status === 'wait') ? 'A phone wants to connect' : a ? `${a.dir === 'in' ? 'Receiving' : 'Sending'} ${Math.floor((a.live / (a.size || 1)) * 100)}% · ${size(a.speed)}/s${go.length > 1 ? ` · ${go.length} files` : ''}` : d?.state === 'done' && d.kind === 'file' ? `${d.name} ${d.dir === 'in' ? 'received' : 'sent'}` : v.devs.some(d => d.status === 'ok' && d.online) ? 'Phone connected' : 'Waiting for a phone'
+  if ($('#isle').textContent !== t) $('#isle').textContent = t
+}
+let up = true
+live('/api/events', { data: show, line: ok => { up = ok; isle() } })
+$('#ip').onchange = e => call('ip', { ip: e.target.value })
+$('#say').onsubmit = async e => { e.preventDefault(); const t = $('#text').value; if (t.trim() && await call('text', { text: t })) $('#text').value = '' }
+$('#text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#say').requestSubmit() } }
+
+$('#pick').innerHTML = FOLD + '<span class="fr"><b>Send files to phone</b><span class="sm dim">Drop files here, or click to choose. Every connected phone can save them.</span></span>'
+$('#pick').onclick = () => $('#files').click()
+$('#files').onchange = e => { addFiles([...e.target.files]); e.target.value = '' }
+const Q = []; let busy = false
+async function addFiles(fs) {
+  Q.push(...fs.map(f => ({ id: 'q' + Math.random(), f, p: 0 }))); show(V); if (busy) return
+  busy = true
+  for (let q; (q = Q[0]);) {
+    await new Promise(r => { const x = new XMLHttpRequest(); x.open('POST', '/api/out?name=' + encodeURIComponent(q.f.name)); x.setRequestHeader('x-nexus', '1'); x.upload.onprogress = e => { q.p = e.loaded / e.total; show(V) }; x.onloadend = () => { if (x.status !== 200) { let m; try { m = JSON.parse(x.responseText).error } catch {} fail(`${q.f.name}: ${m || 'could not be added. Folders cannot be sent yet.'}`) } r() }; x.send(q.f) })
+    Q.shift(); show(V)
+  }
+  busy = false
+}
+let depth = 0
+addEventListener('dragenter', e => { e.preventDefault(); depth++; $('#pick').classList.add('over') }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#pick').classList.remove('over') } })
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#pick').classList.remove('over'); if (V?.on && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]) })
+</script>
+</body>
+</html>

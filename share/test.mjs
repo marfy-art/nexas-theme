@@ -1,0 +1,134 @@
+// Run: node --test share/test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import crypto from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { cleanName, parseRange, pickAddresses } from './util.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url)), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-test-'))
+const PP = 20000 + (process.pid % 20000) * 2, DP = PP + 1, P = `http://127.0.0.1:${PP}`, D = `http://127.0.0.1:${DP}`
+const wait = ms => new Promise(r => setTimeout(r, ms))
+let child
+async function boot() {
+  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
+  for (let i = 0; i < 50; i++) { try { await fetch(D + '/api/hello'); return } catch { await wait(100) } }
+  throw new Error('server did not start')
+}
+const halt = sig => new Promise(r => { child.once('exit', r); child.kill(sig) })
+async function state() { // first message of the laptop's live feed
+  const r = await fetch(D + '/api/events'), rd = r.body.getReader(); let s = ''
+  while (!s.includes('\n\n')) s += new TextDecoder().decode((await rd.read()).value)
+  await rd.cancel(); return JSON.parse(s.split('\n\n')[0].slice(6))
+}
+const desk = (p, b = {}) => fetch(D + '/api/' + p, { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify(b) })
+let cookie = ''
+const ph = (p, o = {}) => fetch(P + p, { ...o, headers: { cookie, ...o.headers } })
+async function pair(client = 'c1', allow = true) {
+  const { pin } = await state()
+  const r = await fetch(P + '/api/join', { method: 'POST', body: JSON.stringify({ pin, client }) }); assert.equal(r.status, 200)
+  cookie = r.headers.get('set-cookie').split(';')[0]
+  if (allow) for (const d of (await state()).devs) if (d.status === 'wait') await desk('allow', { id: d.id })
+}
+const begin = (name, size, job, mtime = 1) => ph('/api/up', { method: 'POST', body: JSON.stringify({ name, size, mtime, job }) }).then(async r => ({ code: r.status, ...(await r.json()) }))
+const piece = (id, at, buf, crc = zlib.crc32(buf)) => ph(`/api/up/${id}?at=${at}&crc=${crc}`, { method: 'PUT', body: buf }).then(async r => ({ code: r.status, ...(await r.json()) }))
+async function sendAll(name, buf, job, s) {
+  s ??= await begin(name, buf.length, job)
+  while (!s.done) { const b = buf.subarray(s.offset, s.offset + (4 << 20)); s = { id: s.id, ...(await piece(s.id, s.offset, b)) }; assert.equal(s.code, 200) }
+  return s
+}
+const cut = (id, at, buf, send) => new Promise(r => { // sends part of a piece, then the line dies
+  const q = http.request(`${P}/api/up/${id}?at=${at}&crc=1`, { method: 'PUT', headers: { cookie, 'content-length': buf.length } }); q.on('error', () => {})
+  q.write(buf.subarray(0, send), () => setTimeout(() => { q.destroy(); setTimeout(r, 150) }, 100))
+})
+const raw = (port, p, headers, method = 'GET') => new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, headers }, r => { r.resume(); ok(r.statusCode) }); q.on('error', no); q.end() })
+
+test.before(boot)
+test.after(async () => { await halt('SIGTERM'); fs.rmSync(DIR, { recursive: true, force: true }) })
+
+test('file names are made safe', () => {
+  assert.equal(cleanName('../../etc/passwd'), 'passwd'); assert.equal(cleanName('..\\..\\a.exe'), 'a.exe'); assert.equal(cleanName('..'), 'file'); assert.equal(cleanName(''), 'file')
+  assert.equal(cleanName('.bashrc'), 'bashrc'); assert.equal(cleanName('CON.txt'), '_CON.txt'); assert.equal(cleanName('a:b?.txt. '), 'a_b_.txt'); assert.equal(cleanName('photo\u202Egpj.exe'), 'photo_gpj.exe')
+  assert.equal(cleanName('ছবি ১.jpg'), 'ছবি ১.jpg'.normalize('NFC'))
+  const long = cleanName('ক'.repeat(300) + '.jpg'); assert.ok(Buffer.byteLength(long) <= 180 && long.endsWith('.jpg'))
+})
+test('ranges and addresses', () => {
+  assert.deepEqual(parseRange('bytes=5-', 10), [5, 9]); assert.deepEqual(parseRange('bytes=-3', 10), [7, 9]); assert.equal(parseRange('bytes=10-', 10), false); assert.equal(parseRange('x', 10), null)
+  const a = (address, internal = false) => [{ family: 'IPv4', address, internal }]
+  assert.deepEqual(pickAddresses({ lo: a('127.0.0.1', true), 'vEthernet (WSL)': a('172.20.0.1'), Ethernet: a('10.0.0.2'), 'Wi-Fi': a('192.168.0.5'), utun3: a('100.64.0.1') }).map(x => x.ip), ['192.168.0.5', '10.0.0.2'])
+})
+test('strangers are kept out', async () => {
+  assert.equal((await fetch(P + '/api/up', { method: 'POST', body: '{}' })).status, 401)
+  assert.equal(await raw(PP, '/', { host: 'evil.example' }), 403)
+  assert.equal(await raw(DP, '/api/events', { host: 'evil.example' }), 403)
+  assert.equal(await raw(DP, '/api/stop', { origin: 'http://evil.example' }, 'POST'), 403)
+  assert.equal((await fetch(D + '/api/allow', { method: 'POST', body: '{}' })).status, 403)
+  assert.equal((await fetch(P + '/../server.mjs')).status, 401)
+  assert.equal((await fetch(P + '/api/join', { method: 'POST', body: '{"token":"nope"}' })).status, 403)
+  await pair('c0', false)
+  assert.equal((await begin('a.txt', 3, 'x')).code, 403, 'not allowed yet')
+  await desk('deny', { id: (await state()).devs[0].id }); assert.equal((await begin('a.txt', 3, 'x')).code, 403)
+})
+test('PIN changes after 5 wrong tries', async () => {
+  const { pin } = await state(), wrong = pin === '000000' ? '111111' : '000000'
+  for (let i = 0; i < 5; i++) assert.equal((await fetch(P + '/api/join', { method: 'POST', body: JSON.stringify({ pin: wrong }) })).status, 403)
+  assert.notEqual((await state()).pin, pin)
+})
+const big = crypto.randomBytes(11 << 20)
+test('phone to laptop: cut line, damaged piece, second line, then complete', async () => {
+  await pair()
+  const s = await begin('../ছবি.bin', big.length, 'j1'); assert.equal(s.offset, 0)
+  let r = await piece(s.id, 0, big.subarray(0, 4 << 20)); assert.equal(r.offset, 4 << 20)
+  await cut(s.id, 4 << 20, big.subarray(4 << 20, 8 << 20), 1 << 20)
+  assert.equal((await state()).items.at(-1).state, 'paused')
+  assert.equal((await begin('../ছবি.bin', big.length, 'j1')).offset, 4 << 20, 'goes on from the last good piece')
+  assert.equal((await piece(s.id, 4 << 20, big.subarray(4 << 20, 8 << 20), 7)).code, 422, 'damaged piece refused')
+  r = await piece(s.id, 0, big.subarray(0, 4 << 20)); assert.equal(r.code, 409); assert.equal(r.offset, 4 << 20)
+  // a half-open old line must not block a new one
+  const q = http.request(`${P}/api/up/${s.id}?at=${4 << 20}&crc=1`, { method: 'PUT', headers: { cookie, 'content-length': 4 << 20 } }); q.on('error', () => {}); q.write(Buffer.alloc(9999)); await wait(100)
+  const e = await sendAll('', big, 'j1', { id: s.id, offset: 4 << 20 })
+  assert.equal(e.saved, 'ছবি.bin'.normalize('NFC')); assert.ok(fs.readFileSync(path.join(DIR, e.saved)).equals(big))
+  assert.deepEqual(await begin('../ছবি.bin', big.length, 'j1'), { code: 200, done: true, saved: e.saved }, 'lost answer does not make a copy')
+  assert.equal((await sendAll('../ছবি.bin', big, 'j2')).saved, 'ছবি (1).bin'.normalize('NFC'), 'never overwrites')
+})
+test('empty file, huge file, cancel', async () => {
+  assert.equal((await begin('empty.txt', 0, 'j3')).saved, 'empty.txt'); assert.equal(fs.statSync(path.join(DIR, 'empty.txt')).size, 0)
+  assert.equal((await begin('huge', 9e15, 'j4')).code, 507)
+  const s = await begin('c.bin', big.length, 'j5'); await piece(s.id, 0, big.subarray(0, 4 << 20))
+  await desk('cancel', { id: (await state()).items.at(-1).id })
+  assert.equal((await piece(s.id, 4 << 20, big.subarray(4 << 20, 8 << 20))).code, 410)
+  assert.equal((await begin('c.bin', big.length, 'j5')).code, 410, 'a phone that missed the answer cannot restart it')
+  assert.deepEqual(fs.readdirSync(path.join(DIR, '.nexus-parts')), [])
+  assert.equal((await begin('c.bin', big.length, 'j6')).offset, 0, 'picking the file again starts fresh')
+})
+test('laptop to phone: full, resumed, removed', async () => {
+  const name = 'রিপোর্ট "1".pdf'
+  assert.equal((await fetch(D + '/api/out?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-nexus': '1' }, body: big })).status, 200)
+  const f = (await state()).out[0], u = '/f/' + f.id
+  let r = await ph(u); assert.match(r.headers.get('content-disposition'), /^attachment;/); assert.ok(Buffer.from(await r.arrayBuffer()).equals(big))
+  assert.equal((await state()).items.at(-1).state, 'done')
+  r = await ph(u, { headers: { range: 'bytes=5000000-', 'if-range': r.headers.get('etag') } }); assert.equal(r.status, 206); assert.ok(Buffer.from(await r.arrayBuffer()).equals(big.subarray(5e6)))
+  assert.equal((await fetch(P + u)).status, 401)
+  await desk('unshare', { id: f.id }); assert.equal((await ph(u)).status, 404)
+})
+test('text both ways', async () => {
+  await ph('/api/text', { method: 'POST', body: '{"text":"<b>hi</b>"}' }); assert.equal((await state()).items.at(-1).text, '<b>hi</b>')
+  assert.equal((await desk('text', { text: 'link' })).status, 200)
+})
+test('goes on after the laptop app crashed', async () => {
+  const s = await begin('crash.bin', big.length, 'k1'); await piece(s.id, 0, big.subarray(0, 4 << 20))
+  await halt('SIGKILL'); await boot()
+  assert.equal((await begin('crash.bin', big.length, 'k1')).code, 401, 'old phones must connect again')
+  await pair()
+  const t = await begin('crash.bin', big.length, 'k2'); assert.equal(t.offset, 4 << 20)
+  await sendAll('', big, 'k2', t); assert.ok(fs.readFileSync(path.join(DIR, 'crash.bin')).equals(big))
+})
+test('stop closes the phone side', async () => {
+  await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)
+  await desk('start'); assert.equal((await fetch(P + '/')).status, 200); assert.equal((await ph('/api/ping', { method: 'POST' })).status, 401)
+})

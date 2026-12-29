@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEXUS share</title><link rel="icon" href="data:,"><link rel="stylesheet" href="look.css">
+<style>
+main{max-width:520px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));display:grid;gap:14px}
+#isle{justify-self:center;border-radius:99px;padding:9px 18px;font-weight:600;font-size:14px;max-width:100%;position:sticky;top:10px;z-index:5}
+#gate{text-align:center;padding:34px 22px;margin-top:12vh;display:grid;gap:14px;justify-items:center}
+#code{font-size:68px;font-weight:600;line-height:1;letter-spacing:.06em;margin:6px 0 6px .06em}
+#pin{font-size:28px;text-align:center;letter-spacing:.24em;max-width:230px;min-height:58px;border-radius:29px}
+#home{display:grid;gap:14px}
+form.row{align-items:flex-end}
+</style>
+</head>
+<body>
+<main>
+  <div id="isle" class="glass cut" role="status">NEXUS share</div>
+  <section id="gate" class="glass" aria-live="polite"><h1>Connecting…</h1></section>
+  <div id="home" hidden>
+    <section>
+      <button class="fold" id="pick"></button>
+      <input type="file" id="files" multiple hidden>
+    </section>
+    <section class="glass" id="upBox" hidden><h2>Sending to laptop</h2><ul id="ups"></ul><p class="sm dim" id="keep">Keep this page open and the screen on until it finishes.</p></section>
+    <section class="glass"><h2>From the laptop</h2><p class="sm dim" id="none">Files shared on the laptop show up here.</p><ul id="outs"></ul></section>
+    <section class="glass">
+      <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
+      <p class="sm" id="said" role="status"></p>
+    </section>
+  </div>
+</main>
+<script src="common.js"></script>
+<script>
+const J = async (url, body, method = 'POST') => {
+  const r = await fetch(url, { method, body: body && JSON.stringify(body) }), d = await r.json().catch(() => ({}))
+  if (!r.ok) throw Object.assign(new Error(d.error || 'The laptop did not answer.'), { code: r.status, data: d })
+  return d
+}
+const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
+let client = rid(); try { client = localStorage.nexusPhone ||= client } catch {}
+let token = location.hash.slice(1), me = null, close = null, linked = false
+if (token) history.replaceState(null, '', '/')
+
+const gate = html => { $('#gate').innerHTML = html; $('#gate').hidden = false; $('#home').hidden = true }
+function askPin(msg = '') {
+  me = null; isle()
+  gate(`<h1>Type the PIN</h1><p class="dim">It is on the laptop, under the QR code. Or scan the code with your camera.</p><form id="pf" style="display:grid;gap:14px;justify-items:center"><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="6 digit PIN" required><p class="sm bad" role="alert">${esc(msg)}</p><button class="btn main">Connect</button></form>`)
+  $('#pf').onsubmit = e => { e.preventDefault(); join({ pin: $('#pin').value }) }
+}
+async function join(key) {
+  try { await J('/api/join', { ...key, client }); listen() } catch (e) { e.code ? askPin(e.message) : lost() }
+}
+function lost() { gate('<h1>Cannot reach the laptop</h1><p class="dim">Check that sharing is on and both devices use the same Wi-Fi.</p><button class="btn main" onclick="location.reload()">Try again</button>') }
+function ended() { close?.(); close = null; me = null; stopAll(); isle(); gate('<h1>Sharing has stopped</h1><p class="dim">Start it again on the laptop, then scan the new code.</p>') }
+function listen() {
+  close?.()
+  close = live('/api/events', {
+    data: show, bye: ended,
+    line: ok => { if (linked !== ok) { linked = ok; isle(); if (ok) wake() } if (!ok) check() },
+  })
+}
+let checking = false
+async function check() { // tells a lost line apart from a session that has ended
+  if (checking) return
+  checking = true
+  try { await J('/api/ping') } catch (e) { if (e.code === 401) { close?.(); close = null; stopAll(); askPin('This phone was disconnected. Connect it again.') } }
+  checking = false
+}
+setInterval(() => { if (close) fetch('/api/ping', { method: 'POST' }).catch(() => {}) }, 4000)
+
+function show(v) {
+  const was = me?.status; me = v; isle()
+  if (v.status === 'wait') return gate(`<h1>Press Allow on the laptop</h1><p id="code" class="num">${v.code}</p><p class="dim">Check that the laptop shows the same number.</p>`)
+  if (v.status === 'no') { close?.(); close = null; stopAll(); gate('<h1>Disconnected</h1><p class="dim">The laptop did not allow this phone, or removed it.</p><button class="btn main" id="again">Ask again</button>'); $('#again').onclick = () => (token ? join({ token }) : askPin()); return }
+  if (was !== 'ok') { $('#gate').hidden = true; $('#home').hidden = false }
+  $('#none').hidden = v.out.length + v.texts.length > 0
+  list($('#outs'), [
+    ...v.out.map(f => [f.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main min" href="/f/${f.id}" download="${esc(f.name)}">Save</a></div>`]),
+    ...v.texts.map(t => [t.id, `<div class="row"><p class="grow note">${esc(t.text)}</p><button class="btn min" data-copy>Copy</button></div>`]),
+  ].reverse())
+}
+$('#outs').onclick = async e => { const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
+
+/* ----- sending ----- */
+$('#pick').innerHTML = FOLD + '<span class="fr"><b>Send files to laptop</b><span class="sm dim">Photos, videos, anything. No size limit.</span></span>'
+$('#pick').onclick = () => $('#files').click()
+$('#files').onchange = e => { for (const f of e.target.files) Q.push({ id: rid(), f, sent: 0, state: 'wait' }); e.target.value = ''; draw(); run() }
+const Q = []
+let running = false, wakers = []
+const wake = () => wakers.splice(0).forEach(f => f())
+const nap = ms => new Promise(r => { const t = setTimeout(r, ms); wakers.push(() => { clearTimeout(t); r() }) })
+addEventListener('online', wake); document.addEventListener('visibilitychange', () => document.hidden || wake())
+function piece(q, url, buf, at) {
+  return new Promise((ok, no) => {
+    const x = q.xhr = new XMLHttpRequest()
+    let t; const alive = () => { clearTimeout(t); t = setTimeout(() => x.abort(), 15e3) }
+    x.open('PUT', url); x.upload.onprogress = e => { alive(); q.sent = at + e.loaded; draw() }
+    x.onloadend = () => {
+      clearTimeout(t); q.xhr = null
+      let d = {}; try { d = JSON.parse(x.responseText) } catch {}
+      x.status === 200 ? ok(d) : no(Object.assign(new Error(d.error || 'Connection lost'), { code: x.status }))
+    }
+    alive(); x.send(buf)
+  })
+}
+async function send(q) {
+  const f = q.f
+  let wait = 500
+  while (q.state !== 'stopped') try {
+    let s = await J('/api/up', { name: f.name, size: f.size, mtime: f.lastModified, job: q.id })
+    if (q.state === 'stopped') { if (s.id) J('/api/up/' + s.id, null, 'DELETE').catch(() => {}); return }
+    q.up = s.id; q.state = 'send'
+    let at = s.offset, next = null
+    const read = async a => {
+      try { const b = await f.slice(a, Math.min(a + s.chunk, f.size)).arrayBuffer(); return { a, b, c: crc32(b) } } catch { throw Object.assign(new Error('The phone could not read this file. Pick it again.'), { code: 1 }) }
+    }
+    while (!s.done) {
+      const p = await (next?.a === at ? next.p : read(at)), end = at + p.b.byteLength
+      next = end < f.size ? { a: end, p: read(end) } : null; next?.p.catch(() => {})
+      const r = await piece(q, `/api/up/${s.id}?at=${at}&crc=${p.c}`, p.b, at)
+      wait = 500; at = q.sent = end
+      if (r.done) s = { ...s, ...r }
+    }
+    q.state = 'done'; q.sent = f.size; q.saved = s.saved; draw(); return
+  } catch (e) {
+    if (q.state === 'stopped') return
+    if ([1, 400, 401, 403, 410, 413, 507].includes(e.code) && !(e.code === 400 && q.tries++ < 5)) { q.state = 'failed'; q.why = e.message; draw(); return }
+    q.state = 'again'; draw(); await nap(wait); wait = Math.min(wait * 2, 4000)
+  }
+}
+async function run() {
+  if (running) return
+  running = true
+  for (let q; (q = Q.find(q => q.state === 'wait'));) { q.state = 'send'; q.tries = 0; draw(); await send(q) }
+  running = false; draw()
+}
+function stopOne(q) { q.state = 'stopped'; q.xhr?.abort(); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
+function stopAll() { for (const q of Q) if (/wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; q.xhr?.abort() } wake(); draw() }
+const SAY = { wait: 'Waiting', done: 'Saved on the laptop', stopped: 'Cancelled', again: 'Connection lost. Trying again…' }
+let hist = []
+function speed() { // average of the last 3 seconds
+  const now = Date.now(), n = Q.reduce((a, q) => a + q.sent, 0); hist.push([now, n]); hist = hist.filter(h => now - h[0] < 3000)
+  return hist.length > 1 && now > hist[0][0] ? Math.max(0, ((n - hist[0][1]) / (now - hist[0][0])) * 1000) : 0
+}
+let drawn = 0, later
+function draw() {
+  clearTimeout(later)
+  if (Date.now() - drawn < 200) { later = setTimeout(draw, 210); return }
+  drawn = Date.now()
+  const v = speed()
+  $('#upBox').hidden = !Q.length
+  $('#keep').hidden = !Q.some(q => /wait|send|again/.test(q.state))
+  list($('#ups'), Q.map(q => {
+    const on = /wait|send|again/.test(q.state)
+    return [q.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(q.saved || q.f.name)}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn min" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
+      const s = e.querySelector('[data-s]'), t = q.state === 'send' ? `${size(q.sent)} of ${size(q.f.size)}${v > 1e4 ? ` · ${size(v)}/s · ${left((q.f.size - q.sent) / v)}` : ''}` : q.state === 'failed' ? q.why : `${SAY[q.state]}${q.state === 'done' ? ' · ' + size(q.f.size) : ''}`
+      if (s.textContent !== t) s.textContent = t
+      s.className = 'sm num ' + (q.state === 'failed' ? 'bad' : 'dim')
+      const b = e.querySelector('.bar i'); if (b) b.style.transform = `scaleX(${q.f.size ? q.sent / q.f.size : 1})`
+    }]
+  }).reverse())
+  isle()
+}
+$('#ups').onclick = e => { const b = e.target.closest('[data-stop]'); if (b) stopOne(Q.find(q => q.id === b.dataset.stop)) }
+function isle() {
+  const q = Q.find(q => /send|again/.test(q.state)), n = Q.filter(q => /wait|send|again/.test(q.state)).length
+  const t = me?.status !== 'ok' ? 'NEXUS share' : !linked ? 'Reconnecting…' : q?.state === 'again' ? 'Connection lost' : q ? `Sending ${Math.floor((q.sent / (q.f.size || 1)) * 100)}%${n > 1 ? ` · ${n} files left` : ''}` : `Connected to ${me.laptop}`
+  if ($('#isle').textContent !== t) $('#isle').textContent = t
+}
+addEventListener('beforeunload', e => { if (Q.some(q => /wait|send|again/.test(q.state))) e.preventDefault() })
+$('#say').onsubmit = async e => {
+  e.preventDefault(); const t = $('#text').value; if (!t.trim()) return
+  $('#sendText').disabled = true
+  try { await J('/api/text', { text: t }); $('#text').value = ''; $('#said').className = 'sm dim'; $('#said').textContent = 'Sent to the laptop.' } catch (e) { $('#said').className = 'sm bad'; $('#said').textContent = e.code ? e.message : 'Not sent. Check the connection and try again.' }
+  $('#sendText').disabled = false; setTimeout(() => ($('#said').textContent = ''), 4000)
+}
+if (token) join({ token }); else J('/api/ping').then(listen, e => (e.code ? askPin() : lost()))
+</script>
+</body>
+</html>
