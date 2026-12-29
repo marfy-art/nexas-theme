@@ -5,6 +5,8 @@ NEXUS is a glass desktop theme for Windows 11. This repo holds two things:
 - `index.html`: a clickable prototype that shows how the desktop will look and work
 - [`share/`](share/README.md): working file sharing between a computer and a phone browser
 
+What is done and what is left is in [`PROGRESS.md`](PROGRESS.md).
+
 ## Try the prototype
 
 Open `index.html` in Chrome or Edge. The bent glass edges need one of these two browsers. Fonts load from Google Fonts, so the first run needs internet.
