@@ -1,0 +1,33 @@
+// Builds the phone app without Gradle: node android/build.mjs
+// Needs Java 17 and the Android build tools. They are looked for in ~/.nexus-tools, or set JAVA_HOME and ANDROID_HOME.
+// The key that signs the app stays in ~/.nexus-android and is never part of the project. Keep a copy: an update needs the same key.
+import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url)), home = os.homedir(), T = path.join(home, '.nexus-tools'), win = process.platform === 'win32' ? '.exe' : ''
+const jdk = process.env.JAVA_HOME || path.join(T, 'jdk', fs.readdirSync(path.join(T, 'jdk'))[0]), sdk = process.env.ANDROID_HOME || path.join(T, 'sdk')
+const tools = path.join(sdk, 'build-tools', '34.0.0'), jar = path.join(sdk, 'platforms', 'android-34', 'android.jar')
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-apk-')), at = (...p) => path.join(out, ...p), app = path.join(here, '..', 'share', 'ui', 'nexus.apk')
+const run = (cmd, args, env) => execFileSync(cmd, args, { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } })
+const java = x => path.join(jdk, 'bin', x + win), files = (d, e) => fs.readdirSync(d, { recursive: true }).map(f => path.join(d, f)).filter(f => f.endsWith(e))
+try {
+  run(path.join(tools, 'aapt2' + win), ['compile', '--dir', path.join(here, 'res'), '-o', at('res.zip')])
+  run(path.join(tools, 'aapt2' + win), ['link', at('res.zip'), '-I', jar, '--manifest', path.join(here, 'AndroidManifest.xml'), '--java', at('gen'), '-o', at('raw.apk')])
+  run(java('javac'), ['-encoding', 'UTF-8', '-source', '11', '-target', '11', '-Xlint:-options', '-nowarn', '-classpath', jar, '-d', at('cls'), ...files(path.join(here, 'src'), '.java'), ...files(at('gen'), '.java')])
+  run(java('java'), ['-cp', path.join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '29', '--lib', jar, '--output', out, ...files(at('cls'), '.class')])
+  run(java('jar'), ['--update', '--file', at('raw.apk'), '--no-manifest', '-C', out, 'classes.dex'])
+  run(path.join(tools, 'zipalign' + win), ['-f', '4', at('raw.apk'), at('even.apk')])
+  const keys = path.join(home, '.nexus-android'), store = path.join(keys, 'key.p12'), word = path.join(keys, 'password.txt')
+  if (!fs.existsSync(store)) {
+    fs.mkdirSync(keys, { recursive: true }); fs.writeFileSync(word, crypto.randomBytes(24).toString('hex'), { mode: 0o600 })
+    run(java('keytool'), ['-genkeypair', '-keystore', store, '-storetype', 'PKCS12', '-alias', 'nexus', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '12000', '-dname', 'CN=NEXUS', '-storepass:env', 'NX_WORD'], { NX_WORD: fs.readFileSync(word, 'utf8') })
+  }
+  const sign = path.join(tools, 'lib', 'apksigner.jar')
+  run(java('java'), ['-jar', sign, 'sign', '--ks', store, '--ks-key-alias', 'nexus', '--ks-pass', 'env:NX_WORD', '--out', app, at('even.apk')], { NX_WORD: fs.readFileSync(word, 'utf8') })
+  run(java('java'), ['-jar', sign, 'verify', '--min-sdk-version', '29', app]); fs.rmSync(app + '.idsig', { force: true })
+  console.log(`Done: ${app} (${Math.round(fs.statSync(app).size / 1000)} KB)`)
+} finally { fs.rmSync(out, { recursive: true, force: true }) }

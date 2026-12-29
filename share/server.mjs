@@ -385,6 +385,11 @@ async function phone(req, res, url) {
   }
   if (m === 'GET' && (p === '/' || p === '/phone.html')) return page(res, 'phone.html')
   if (m === 'GET' && (p === '/look.css' || p === '/common.js')) return page(res, p.slice(1))
+  if (m === 'GET' && p === '/nexus.apk') { // the phone app, made by android/build.mjs
+    const data = await fsp.readFile(path.join(UI, 'nexus.apk')).catch(() => { throw new Bad(404, 'The app is not on this laptop.') })
+    res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-length': data.length, 'content-disposition': 'attachment; filename="nexus.apk"' })
+    return res.end(data)
+  }
   if (p === '/api/join' && m === 'POST') {
     const b = await body(req), old = cookieDev(req)
     if (old && old.status === 'ok') { old.seen = Date.now(); return json(res, { ok: true }) }

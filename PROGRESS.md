@@ -48,7 +48,17 @@ Eta asol, namuna na.
 - [x] Ekta QR: phone laptop-e join kore, tarpor "Sign in to Wi-Fi" message chaple NEXUS khole
 - [x] Desktop prototype-er bhitore asol share
 
+### Android app (`android/`)
+
+- [x] Ek scan-e Wi-Fi join ar file-er page, porer bar scan chhara
+- [x] App nijei file pathay, tai screen off thakleo cholar kotha
+- [x] Laptop-er file phone-er Downloads/NEXUS-e save
+- [x] App-ta phone-er share page theke namano jay ("Get it")
+
 ## Ja test hoyeche
+
+- [x] App-er pathanor code PC-te, line barbar kete: shob file puro eshechhe
+- [x] App-er QR pora, banano chhobi diye
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
@@ -58,6 +68,7 @@ Eta asol, namuna na.
 
 ## Ja test hoy nai
 
+- [ ] Android app asol phone-e: install, scan, join, screen off kore pathano
 - [ ] Asol phone theke puro boro file pathano
 - [ ] Phone-er hotspot diye share
 - [ ] Pathanor shomoy asol phone-er screen on thake kina
@@ -98,7 +109,6 @@ Eta asol, namuna na.
 ### 5. Pore
 
 - [ ] AI shortcut
-- [ ] Android app
 
 ## Abar shuru korte
 

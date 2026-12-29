@@ -29,6 +29,7 @@ form.row{align-items:flex-end}
       <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
       <p class="sm" id="said" role="status"></p>
     </section>
+    <section class="glass row" id="getApp" hidden><div class="grow"><h2>NEXUS app</h2><p class="sm dim">One scan does everything, and sending goes on with the screen off. Android 10 or newer.</p></div><a class="btn min" href="/nexus.apk" download>Get it</a></section>
   </div>
 </main>
 <script src="common.js"></script>
@@ -39,6 +40,7 @@ const J = async (url, body, method = 'POST') => {
   return d
 }
 const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
+const app = window.NexusApp, got = {} // the phone app, and what it has saved
 let client = rid(); try { client = localStorage.nexusPhone ||= client } catch {}
 let token = location.hash.slice(1), me = null, close = null, linked = false
 if (token) history.replaceState(null, '', '/')
@@ -77,17 +79,29 @@ function show(v) {
   if (was !== 'ok') { $('#gate').hidden = true; $('#home').hidden = false }
   $('#none').hidden = v.out.length + v.texts.length > 0
   list($('#outs'), [
-    ...v.out.map(f => [f.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main min" href="/f/${f.id}" download="${esc(f.name)}">Save</a></div>`]),
+    ...v.out.map(f => [f.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main min" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a></div>`]),
     ...v.texts.map(t => [t.id, `<div class="row"><p class="grow note">${esc(t.text)}</p><button class="btn min" data-copy>Copy</button></div>`]),
   ].reverse())
 }
-$('#outs').onclick = async e => { const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
+$('#outs').onclick = async e => {
+  const a = e.target.closest('[data-f]'); if (a && app) { e.preventDefault(); const g = got[a.dataset.f]; if (!g || g.p < 0 || g.p === 100) app.save(a.dataset.f, a.download); return }
+  const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
 
+/* ----- inside the NEXUS app the phone itself moves the files, so it goes on with the screen off ----- */
+function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? 'Try again' : g.p < 100 ? `Saving ${g.p}%` : 'Saved' }
+window.nexusSaved = g => { got[g.id] = g; if (me) show(me); $('#said').className = 'sm bad'; $('#said').textContent = g.error || '' }
+window.nexusFile = j => {
+  let q = Q.find(q => q.id === j.id); if (!q) Q.push(q = { id: j.id, app: true, xhrs: new Set() })
+  const was = q.state; Object.assign(q, { f: { name: j.name, size: j.size }, sent: j.sent, state: j.state, why: j.why, saved: j.saved })
+  if (j.state === 'done' && was && was !== 'done') { toss(); sent() }
+  draw()
+}
 /* ----- sending ----- */
 $('#pick').innerHTML = folder('Send files to laptop', 'Photos, videos, anything. No size limit.')
 $('#stuck').style.display = 'none'
 const tiny = /; wv\)/.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent)) // the sign-in window of the phone, not its browser
 $('#pick').onclick = () => {
+  if (app) return app.pick()
   $('#files').click()
   if (!tiny) return
   let opened = false; const yes = () => (opened = true) // choosing files hides or blurs this page
@@ -192,11 +206,11 @@ async function send(q) {
 async function run() {
   if (running) return
   running = true; screenOn(true)
-  for (let q; (q = Q.find(q => q.state === 'wait'));) { q.state = 'send'; q.tries = 0; draw(); await send(q) }
+  for (let q; (q = Q.find(q => q.state === 'wait' && !q.app));) { q.state = 'send'; q.tries = 0; draw(); await send(q) }
   running = false; screenOn(false); draw()
 }
-function stopOne(q) { q.state = 'stopped'; cut(q); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
-function stopAll() { for (const q of Q) if (/wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; cut(q) } wake(); draw() }
+function stopOne(q) { if (q.app) return app.cancel(q.id); q.state = 'stopped'; cut(q); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
+function stopAll() { for (const q of Q) if (!q.app && /wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; cut(q) } wake(); draw() }
 const SAY = { wait: 'Waiting', done: 'Saved on the laptop', stopped: 'Cancelled', again: 'Connection lost. Trying again…' }
 let hist = []
 function speed() { // average of the last 3 seconds
@@ -244,13 +258,14 @@ function sent() {
   $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
   const s = document.body.getBoundingClientRect(), b = $('#isle').getBoundingClientRect(); burst(document.body, b.left - s.left + b.width / 2, b.bottom - s.top + 40)
 }
-addEventListener('beforeunload', e => { if (Q.some(q => /wait|send|again/.test(q.state))) e.preventDefault() })
+addEventListener('beforeunload', e => { if (Q.some(q => !q.app && /wait|send|again/.test(q.state))) e.preventDefault() })
 $('#say').onsubmit = async e => {
   e.preventDefault(); const t = $('#text').value; if (!t.trim()) return
   $('#sendText').disabled = true
   try { await J('/api/text', { text: t }); $('#text').value = ''; $('#said').className = 'sm dim'; $('#said').textContent = 'Sent to the laptop.' } catch (e) { $('#said').className = 'sm bad'; $('#said').textContent = e.code ? e.message : 'Not sent. Check the connection and try again.' }
   $('#sendText').disabled = false; setTimeout(() => ($('#said').textContent = ''), 4000)
 }
+if (app) { JSON.parse(app.list()).forEach(nexusFile); $('#keep').textContent = 'You can turn the screen off. NEXUS goes on sending.' } else if (/Android/.test(navigator.userAgent) && !tiny) $('#getApp').hidden = false
 if (location.search === '?leave') gate('<h1>Now scan the code on the laptop</h1><p class="dim">Stay on this Wi-Fi. This window can close by itself.</p>')
 else if (token) join({ token }); else J('/api/ping').then(listen, e => (e.code ? askPin() : lost()))
 </script>
