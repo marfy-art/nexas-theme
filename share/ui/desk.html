@@ -33,6 +33,7 @@ select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;bac
 .pg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:5px solid #fff;border-radius:14px}
 #comeT{padding:14px 2px 0;border-top:1px solid var(--hair)}
 @media(prefers-reduced-motion:reduce){#come.go #ph{animation:none}}
+@media(min-width:1600px){#app{zoom:1.22}}@media(min-width:2200px){#app{zoom:1.55}}
 @media(max-width:800px){#app{grid-template-columns:minmax(0,1fr);padding:16px}#r{order:-1}#isle{order:-2}#qr{max-width:260px}}
 </style>
 </head>
@@ -43,7 +44,7 @@ select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;bac
   <div id="l">
     <section id="ask" class="glass" role="alert" hidden></section>
     <section id="come" aria-hidden="true"><div><div class="glass"><div id="scene"><div id="ph"></div><div id="fd"><div id="fr" class="num"></div></div></div><div id="comeT"><h2 class="cut" id="comeN"></h2><p class="sm dim num" id="comeS"></p></div></div></div></section>
-    <section id="drop"><button class="fold" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
+    <section id="drop"><button class="fold glass" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
     <section class="glass" id="outBox" hidden><h2>Ready for the phone</h2><ul id="outs"></ul></section>
     <section class="glass"><form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link to the phone" aria-label="Text to send"></textarea><button class="btn main">Send</button></form></section>
     <section class="glass"><div class="row"><h2 class="grow">Activity</h2><button class="btn min" data-do="clear" id="clear">Clear</button><button class="btn min" data-do="folder">Open folder</button></div><p class="sm dim" id="none">Files from the phone are saved in Downloads, in the NEXUS folder.</p><ul id="items"></ul></section>
@@ -106,7 +107,7 @@ let up = true
 /* ----- a file arrives: sheets fly from the phone into the folder, then the real page pops up and drops in ----- */
 $('#fd').insertAdjacentHTML('afterbegin', FOLD)
 let seen = null, landing = [], landed = 0, playing = false, hideT, flyT
-const spot = (el, x, y) => { const s = $('#scene').getBoundingClientRect(), r = el.getBoundingClientRect(); return [r.left - s.left + r.width * x, r.top - s.top + r.height * y] }
+const spot = (el, x, y) => { const s = $('#scene').getBoundingClientRect(), r = el.getBoundingClientRect(), z = s.width / $('#scene').offsetWidth; return [(r.left - s.left + r.width * x) / z, (r.top - s.top + r.height * y) / z] } // z: page zoom on big screens
 const rest = ms => new Promise(r => setTimeout(r, ms))
 const throwSheet = () => fly($('#scene'), spot($('#ph'), .5, .35), spot($('#fd'), .5, .3))
 function arrive(v) {
@@ -169,7 +170,7 @@ $('#ip').onchange = e => call('ip', { ip: e.target.value })
 $('#say').onsubmit = async e => { e.preventDefault(); const t = $('#text').value; if (t.trim() && await call('text', { text: t })) $('#text').value = '' }
 $('#text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#say').requestSubmit() } }
 
-$('#pick').innerHTML = FOLD + '<span class="fr"><b>Send files to phone</b><span class="sm dim">Drop files here, or click to choose. Every connected phone can save them.</span></span>'
+$('#pick').innerHTML = folder('Send files to phone', 'Drop files here, or click to choose. Every connected phone can save them.')
 $('#pick').onclick = () => $('#files').click()
 $('#files').onchange = e => { addFiles([...e.target.files]); e.target.value = '' }
 const Q = []; let busy = false

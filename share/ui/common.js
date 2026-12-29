@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const FOLD = '<svg class="bk" viewBox="0 0 156 128" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M18 1H58c8 0 11 3 16 8s9 8 17 8h46a18 18 0 0 1 18 18v74a18 18 0 0 1-18 18H18A18 18 0 0 1 1 109V18A17 17 0 0 1 18 1Z"/></svg><i></i><i></i><i></i>'
+const folder = (title, text) => `<span class="fx">${FOLD}<span class="fr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></span><span class="tx"><b>${title}</b><span class="dim">${text}</span></span>`
 function size(n) {
   if (n < 1000) return n + ' B'
   let u = -1

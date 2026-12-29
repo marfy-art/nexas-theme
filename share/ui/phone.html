@@ -19,13 +19,13 @@ form.row{align-items:flex-end}
   <section id="gate" class="glass" aria-live="polite"><h1>Connecting…</h1></section>
   <div id="home" hidden>
     <section>
-      <button class="fold" id="pick"></button>
+      <button class="fold glass" id="pick"></button>
       <input type="file" id="files" multiple hidden>
     </section>
     <section class="glass" id="upBox" hidden><h2>Sending to laptop</h2><ul id="ups"></ul><p class="sm dim" id="keep">Keep this page open and the screen on until it finishes.</p></section>
     <section class="glass"><h2>From the laptop</h2><p class="sm dim" id="none">Files shared on the laptop show up here.</p><ul id="outs"></ul></section>
     <section class="glass">
-      <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
+      <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
       <p class="sm" id="said" role="status"></p>
     </section>
   </div>
@@ -83,7 +83,7 @@ function show(v) {
 $('#outs').onclick = async e => { const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
 
 /* ----- sending ----- */
-$('#pick').innerHTML = FOLD + '<span class="fr"><b>Send files to laptop</b><span class="sm dim">Photos, videos, anything. No size limit.</span></span>'
+$('#pick').innerHTML = folder('Send files to laptop', 'Photos, videos, anything. No size limit.')
 $('#pick').onclick = () => $('#files').click()
 $('#files').onchange = e => { for (const f of e.target.files) Q.push({ id: rid(), f, sent: 0, state: 'wait' }); e.target.value = ''; draw(); run() }
 const Q = []
@@ -180,9 +180,9 @@ function isle() {
 /* sheets leave the folder and fly up into the island */
 let flyT = null
 function toss() {
-  const s = document.body.getBoundingClientRect(), a = $('#pick').getBoundingClientRect(), b = $('#isle').getBoundingClientRect(), n = sheets % 3 - 1
+  const s = document.body.getBoundingClientRect(), a = $('#pick .fx').getBoundingClientRect(), b = $('#isle').getBoundingClientRect(), n = sheets % 3 - 1
   if (a.bottom < 0) return // scrolled away
-  fly(document.body, [a.left - s.left + a.width / 2 + n * 80, a.top - s.top + 60], [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2], { lift: 6, ms: 900, small: .25 })
+  fly(document.body, [a.left - s.left + a.width / 2 + n * 54, a.top - s.top + 50], [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2], { lift: 6, ms: 900, small: .25 })
 }
 function sent() {
   $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
