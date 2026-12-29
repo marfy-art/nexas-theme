@@ -14,6 +14,7 @@ import { Transform } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
+import { apps, canApps, openApp, openSite } from './apps.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
@@ -439,6 +440,7 @@ async function desk(req, res, url) {
       res.writeHead(200, { 'content-type': 'image/' + PIC.exec(i.name)[1].toLowerCase().replace('jpg', 'jpeg'), 'cache-control': 'private, max-age=600' })
       return res.end(f)
     }
+    if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/hello') return json(res, { app: 'nexus-share' })
     throw new Bad(404, 'Not found.')
   }
@@ -456,6 +458,8 @@ async function desk(req, res, url) {
     return json(res, { ok: true })
   }
   const b = await body(req), dev = [...S.devs.entries()].find(([, d]) => d.id === b.id)
+  if (p === '/api/launch') { if (!(b.site ? openSite(b.site) : await openApp(b.id))) throw new Bad(404, b.site ? 'That is not a web address.' : 'This app is no longer on the laptop.'); return json(res, { ok: true }) }
+  if (p === '/api/quit') { json(res, { ok: true }); await stop(); await hotTurn; process.exit() }
   if (p === '/api/start') { S.note = ''; await start() }
   else if (p === '/api/stop') await stop()
   else if (p === '/api/ip') { if (S.ips.some(a => a.ip === b.ip)) { S.pick = b.ip; choose() } }

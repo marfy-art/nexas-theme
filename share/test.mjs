@@ -21,7 +21,7 @@ const PP = 20000 + (process.pid % 12000) * 2, DP = PP + 1, P = `http://127.0.0.1
 const wait = ms => new Promise(r => setTimeout(r, ms))
 let child
 async function boot() {
-  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
+  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_APPS: 'fake', NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
   for (let i = 0; i < 50; i++) { try { await fetch(D + '/api/hello'); return } catch { await wait(100) } }
   throw new Error('server did not start')
 }
@@ -140,6 +140,7 @@ test('laptop to phone: full, resumed, removed', async () => {
   assert.equal((await fetch(D + '/api/out?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'x-nexus': '1' }, body: big })).status, 200)
   const f = (await state()).out[0], u = '/f/' + f.id
   let r = await ph(u); assert.match(r.headers.get('content-disposition'), /^attachment;/); assert.ok(Buffer.from(await r.arrayBuffer()).equals(big))
+  for (let i = 0; i < 40 && (await state()).items.at(-1).state !== 'done'; i++) await wait(50) // the phone has the last byte a moment before the laptop notes it
   assert.equal((await state()).items.at(-1).state, 'done')
   r = await ph(u, { headers: { range: 'bytes=5000000-', 'if-range': r.headers.get('etag') } }); assert.equal(r.status, 206); assert.ok(Buffer.from(await r.arrayBuffer()).equals(big.subarray(5e6)))
   assert.equal((await fetch(P + u)).status, 401)
@@ -201,6 +202,12 @@ test('own Wi-Fi: only after a yes, off together with sharing', async () => {
   await desk('hotspot', { allow: true }); h = await until('on'); assert.equal(h.ssid, 'Test; Wi-Fi'); assert.match(h.qr, /^<svg/)
   await desk('stop'); await until('off'); await desk('start'); await until('on')
   await desk('hotspot', { allow: false }); await until('off')
+})
+test('real apps: only from the list, only from the laptop page', async () => {
+  const l = await (await fetch(D + '/api/apps')).json(); assert.equal(l.can, true); assert.equal(l.apps[1].name, 'আমার tool')
+  assert.equal((await desk('launch', { id: l.apps[1].id })).status, 200); assert.equal((await desk('launch', { id: 'C:\\Windows\\System32\\cmd.exe' })).status, 404); assert.equal((await desk('launch', {})).status, 404)
+  assert.equal((await desk('launch', { site: 'behance.net/me' })).status, 200); for (const site of ['file:///c:/x', 'a b.com', 'localhost', 'me@evil.com', '../x']) assert.equal((await desk('launch', { site })).status, 404, site)
+  assert.equal((await fetch(D + '/api/launch', { method: 'POST', body: JSON.stringify({ id: l.apps[0].id }) })).status, 403, 'other websites cannot'); assert.equal((await fetch(P + '/api/launch', { method: 'POST', body: '{}' })).status, 401, 'phones cannot'); assert.equal((await fetch(P + '/api/apps')).status, 401)
 })
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)

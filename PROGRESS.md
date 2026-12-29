@@ -2,7 +2,7 @@
 
 Last update: 30 December 2026
 
-**Ek nojore:** desktop-er prototype ar phone file share kaj kore. Asol Windows app ekhono shuru hoy nai.
+**Ek nojore:** desktop-er prototype, phone file share ar Android app ache. Asol Windows app-er prothom dhap hoyeche (`windows/NEXUS.exe`).
 
 ## Ja thik kora ache
 
@@ -62,7 +62,7 @@ Eta asol, namuna na.
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
-- [x] Share server-er 17 ta test, Windows-e
+- [x] Share server-er 18 ta test, Windows-e
 - [x] Windows-er browser-e prototype ar 629 MB file
 - [x] Asol phone diye connect
 
@@ -90,7 +90,8 @@ Eta asol, namuna na.
 
 - [ ] Island, taskbar lukano, ar crash holeo taskbar fire ana
 - [ ] Wallpaper ar mode
-- [ ] Asol One click open
+- [x] `NEXUS.exe`: terminal chhara chole, ghorir pashe icon, nijer window, chaile Windows-er shathe shuru
+- [x] Asol One click open: laptop-er asol app ar website khole
 - [ ] Ekadhik monitor, 125% ar 150% scaling
 - [ ] Prothombar kholar setup
 - [ ] Installer, update, ar uninstall korle shob ager moto
