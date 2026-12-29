@@ -122,7 +122,7 @@ async function send(q) {
       wait = 500; at = q.sent = end
       if (r.done) s = { ...s, ...r }
     }
-    q.state = 'done'; q.sent = f.size; q.saved = s.saved; draw(); return
+    q.state = 'done'; q.sent = f.size; q.saved = s.saved; if (Date.now() - (sent.at || 0) > 900) { sent.at = Date.now(); toss(); sent() } draw(); return
   } catch (e) {
     if (q.state === 'stopped') return
     if ([1, 400, 401, 403, 410, 413, 507].includes(e.code) && !(e.code === 400 && q.tries++ < 5)) { q.state = 'failed'; q.why = e.message; draw(); return }
@@ -167,6 +167,22 @@ function isle() {
   const q = Q.find(q => /send|again/.test(q.state)), n = Q.filter(q => /wait|send|again/.test(q.state)).length
   const t = me?.status !== 'ok' ? 'NEXUS share' : !linked ? 'Reconnecting…' : q?.state === 'again' ? 'Connection lost' : q ? `Sending ${Math.floor((q.sent / (q.f.size || 1)) * 100)}%${n > 1 ? ` · ${n} files left` : ''}` : `Connected to ${me.laptop}`
   if ($('#isle').textContent !== t) $('#isle').textContent = t
+  $('#isle').style.setProperty('--po', q ? 1 : 0); if (q) $('#isle').style.setProperty('--p', (q.sent / (q.f.size || 1)) * 100 + '%')
+  const go = q?.state === 'send' && linked
+  $('#pick').classList.toggle('over', !!go)
+  if (go && !flyT) { const loop = () => { toss(); flyT = setTimeout(loop, 460) }; loop() }
+  if (!go) { clearTimeout(flyT); flyT = null }
+}
+/* sheets leave the folder and fly up into the island */
+let flyT = null
+function toss() {
+  const s = document.body.getBoundingClientRect(), a = $('#pick').getBoundingClientRect(), b = $('#isle').getBoundingClientRect(), n = sheets % 3 - 1
+  if (a.bottom < 0) return // scrolled away
+  fly(document.body, [a.left - s.left + a.width / 2 + n * 80, a.top - s.top + 60], [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2], { lift: 6, ms: 900, small: .25 })
+}
+function sent() {
+  $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
+  const s = document.body.getBoundingClientRect(), b = $('#isle').getBoundingClientRect(); burst(document.body, b.left - s.left + b.width / 2, b.bottom - s.top + 40)
 }
 addEventListener('beforeunload', e => { if (Q.some(q => /wait|send|again/.test(q.state))) e.preventDefault() })
 $('#say').onsubmit = async e => {

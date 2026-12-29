@@ -14,6 +14,25 @@ body{font-size:15px}
 #r .glass{display:grid;gap:12px}
 select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;background:var(--pane2);font:inherit;font-size:14px;color:inherit}option{color:#111;background:#fff}
 #off{grid-column:1/-1;justify-self:center;text-align:center;display:grid;gap:14px;justify-items:center;margin-top:14vh;padding:38px;max-width:460px}
+/* a file arrives */
+#come{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .6s cubic-bezier(.3,1.2,.4,1),opacity .35s,visibility 0s .6s}
+#come.on{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+#drop{transition:margin .6s cubic-bezier(.3,1.2,.4,1)}#come:not(.on)+#drop{margin-top:-18px}
+#come>div{overflow:hidden;border-radius:28px}
+#scene{position:relative;height:250px;isolation:isolate}
+#ph{position:absolute;left:14%;bottom:12px;width:86px;height:158px;border-radius:22px;background:var(--front);border:1.5px solid var(--rim2);border-top-color:var(--rim);z-index:1}
+#ph::before{content:"";position:absolute;inset:7px;border-radius:16px;background:linear-gradient(160deg,color-mix(in srgb,var(--c3) 70%,transparent),color-mix(in srgb,var(--c1) 70%,transparent) 55%,color-mix(in srgb,var(--c2) 70%,transparent))}
+#ph::after{content:"";position:absolute;top:13px;left:50%;width:24px;height:6px;margin-left:-12px;border-radius:9px;background:rgba(15,25,30,.7)}
+#come.go #ph{animation:hum 1.05s ease-in-out infinite}@keyframes hum{50%{transform:translateY(-4px) rotate(-1.5deg)}}
+#fd{position:absolute;right:12%;bottom:12px;width:216px;height:150px}
+#fd .bk{position:absolute;inset:0;width:100%;height:100%;fill:var(--fold);stroke:var(--rim2);z-index:1}#fd>i{display:none}
+#fr{position:absolute;inset:auto 0 0;height:98px;z-index:3;border-radius:22px;background:var(--front);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);border:1px solid var(--rim2);border-top-color:var(--rim);transform-origin:50% 100%;transition:transform .7s var(--spring);display:grid;place-items:center;font-size:32px;font-weight:600;overflow:hidden}
+#come.go #fr{transform:perspective(520px) rotateX(-24deg)}
+#fr::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 55%,transparent),color-mix(in srgb,var(--c2) 60%,transparent));transform:translateY(calc(100% - var(--p,0%)));transition:transform .4s linear}
+.pg{position:absolute;left:50%;bottom:26px;width:112px;height:128px;margin-left:-56px;border-radius:14px;background:#fff;z-index:2;overflow:hidden;display:grid;place-items:center;color:#24343d;font-weight:700;font-size:21px;will-change:transform}
+.pg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:5px solid #fff;border-radius:14px}
+#comeT{padding:14px 2px 0;border-top:1px solid var(--hair)}
+@media(prefers-reduced-motion:reduce){#come.go #ph{animation:none}}
 @media(max-width:800px){#app{grid-template-columns:minmax(0,1fr);padding:16px}#r{order:-1}#isle{order:-2}#qr{max-width:260px}}
 </style>
 </head>
@@ -23,6 +42,7 @@ select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;bac
   <section id="off" class="glass" hidden><h1>Sharing is off</h1><p class="dim" id="offNote"></p><button class="btn main" data-do="start">Start sharing</button></section>
   <div id="l">
     <section id="ask" class="glass" role="alert" hidden></section>
+    <section id="come" aria-hidden="true"><div><div class="glass"><div id="scene"><div id="ph"></div><div id="fd"><div id="fr" class="num"></div></div></div><div id="comeT"><h2 class="cut" id="comeN"></h2><p class="sm dim num" id="comeS"></p></div></div></div></section>
     <section id="drop"><button class="fold" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
     <section class="glass" id="outBox" hidden><h2>Ready for the phone</h2><ul id="outs"></ul></section>
     <section class="glass"><form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link to the phone" aria-label="Text to send"></textarea><button class="btn main">Send</button></form></section>
@@ -52,7 +72,7 @@ function show(v) {
   V = v
   $('#off').hidden = v.on; $('#l').hidden = $('#r').hidden = !v.on
   $('#offNote').textContent = v.note || 'No phone can reach this laptop now.'
-  isle(); if (!v.on) return
+  isle(); arrive(v); if (!v.on) return
   if (shownQr !== v.qr) $('#qr').innerHTML = shownQr = v.qr
   $('#addr').textContent = `${v.ip}:${v.port}`; $('#pin').textContent = v.pin.replace(/(...)/, '$1 ')
   $('#noNet').hidden = !!v.ip; $('#pin').parentElement.hidden = !v.ip; $('#ipBox').hidden = v.ips.length < 2
@@ -79,8 +99,71 @@ function isle() {
   const v = V, go = v?.items.filter(i => i.state === 'active' && i.kind === 'file') || [], a = go.at(-1), d = v?.items.at(-1)
   const t = !v || !up ? 'NEXUS share is not running' : !v.on ? 'Sharing is off' : v.devs.some(d => d.status === 'wait') ? 'A phone wants to connect' : a ? `${a.dir === 'in' ? 'Receiving' : 'Sending'} ${Math.floor((a.live / (a.size || 1)) * 100)}% · ${size(a.speed)}/s${go.length > 1 ? ` · ${go.length} files` : ''}` : d?.state === 'done' && d.kind === 'file' ? `${d.name} ${d.dir === 'in' ? 'received' : 'sent'}` : v.devs.some(d => d.status === 'ok' && d.online) ? 'Phone connected' : 'Waiting for a phone'
   if ($('#isle').textContent !== t) $('#isle').textContent = t
+  $('#isle').style.setProperty('--po', a ? 1 : 0); if (a) $('#isle').style.setProperty('--p', (a.live / (a.size || 1)) * 100 + '%')
 }
 let up = true
+
+/* ----- a file arrives: sheets fly from the phone into the folder, then the real page pops up and drops in ----- */
+$('#fd').insertAdjacentHTML('afterbegin', FOLD)
+let seen = null, landing = [], landed = 0, playing = false, hideT, flyT
+const spot = (el, x, y) => { const s = $('#scene').getBoundingClientRect(), r = el.getBoundingClientRect(); return [r.left - s.left + r.width * x, r.top - s.top + r.height * y] }
+const rest = ms => new Promise(r => setTimeout(r, ms))
+const throwSheet = () => fly($('#scene'), spot($('#ph'), .5, .35), spot($('#fd'), .5, .3))
+function arrive(v) {
+  const files = v.items.filter(i => i.kind === 'file' && i.dir === 'in')
+  if (!seen) { seen = new Set(files.filter(i => i.state !== 'active').map(i => i.id)); if (!files.some(i => i.state === 'active')) return }
+  if (!v.on) { landing = []; $('#come').classList.remove('on', 'go'); return }
+  for (const i of files) if (i.state === 'done' && !seen.has(i.id)) { seen.add(i.id); landing.push(i) }
+  const now = files.filter(i => i.state === 'active' || (i.state === 'paused' && !seen.has(i.id))).at(-1), box = $('#come'), go = now?.state === 'active'
+  if (now || landing.length) { clearTimeout(hideT); hideT = null; box.classList.add('on') }
+  if (go) box.classList.add('go'); else if (!playing && !landing.length) box.classList.remove('go')
+  if (go && !flyT) { const loop = () => { throwSheet(); flyT = setTimeout(loop, 380) }; loop() }
+  if (!go) { clearTimeout(flyT); flyT = null }
+  if (now && !playing) {
+    const p = Math.floor((now.live / (now.size || 1)) * 100)
+    $('#fr').textContent = p + '%'; $('#fr').style.setProperty('--p', p + '%'); $('#comeN').textContent = now.name
+    $('#comeS').textContent = go ? `${size(now.live)} of ${size(now.size)}${now.speed > 1e4 ? ` · ${size(now.speed)}/s · ${left((now.size - now.live) / now.speed)}` : ''}` : 'Waiting for the phone'
+  }
+  if (landing.length && !playing) land()
+  else if (!now && !playing && box.classList.contains('on') && !hideT) hide(600)
+}
+function hide(ms) { clearTimeout(hideT); hideT = setTimeout(() => { hideT = null; landed = 0; $('#come').classList.remove('on', 'go') }, ms) }
+async function land() {
+  playing = true
+  const box = $('#come'), fd = $('#fd'), fr = $('#fr')
+  while (landing.length) {
+    const some = landing.splice(0, 3); landed += some.length
+    box.classList.add('go')
+    if (!calm.matches && !document.hidden) { await rest(landed === some.length ? 380 : 60); for (const _ of some) { throwSheet(); await rest(130) } await rest(820) }
+    const pages = await Promise.all(some.map(async i => {
+      const e = document.createElement('div'); e.className = 'pg'; e.textContent = kind(i.name)
+      if (i.pic) { const m = new Image(); m.src = '/api/pic?id=' + i.id; await Promise.race([m.decode().then(() => { m.alt = ''; e.append(m) }, () => {}), rest(1500)]) }
+      return e
+    }))
+    fr.textContent = landed > 1 ? landed + ' files' : 'Got it'; fr.style.setProperty('--p', '100%')
+    $('#comeN').textContent = some.length > 1 ? `${some.length} files arrived` : some[0].name; $('#comeS').textContent = some.length > 1 ? some.map(i => i.name).join(', ') : `${size(some[0].size)} from ${some[0].dev}. Saved in Downloads, NEXUS.`
+    $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
+    if (!calm.matches && !document.hidden) {
+      const mid = (some.length - 1) / 2
+      burst($('#scene'), ...spot(fd, .5, .3))
+      const done = pages.map((e, n) => {
+        const x = (n - mid) * 62, r = (n - mid) * 10 || -3
+        fd.append(e)
+        return e.animate([
+          { transform: 'translateY(46px) scale(.62)', easing: 'cubic-bezier(.2,1.5,.4,1)' },
+          { transform: `translate(${x}px,-74px) rotate(${r}deg) scale(1)`, offset: .3 },
+          { transform: `translate(${x}px,-68px) rotate(${r * 1.3}deg) scale(1)`, offset: .72, easing: 'cubic-bezier(.6,-.3,.7,1)' },
+          { transform: 'translateY(52px) scale(.66)' },
+        ], { duration: 2100, delay: n * 110, fill: 'backwards' }).finished.finally(() => e.remove())
+      })
+      await Promise.race([Promise.allSettled(done), rest(3200)]) // a hidden tab freezes animations
+      pages.forEach(e => e.remove())
+      fr.animate([{ transform: 'perspective(520px) rotateX(-24deg)' }, { transform: 'perspective(520px) rotateX(9deg) scale(1.03,.95)', offset: .35 }, { transform: 'perspective(520px) rotateX(-5deg) scale(.99,1.02)', offset: .65 }, { transform: 'none' }], { duration: 620, easing: 'ease-out' })
+    }
+    if (!landing.length) box.classList.remove('go')
+  }
+  playing = false; hide(4000); if (V) arrive(V)
+}
 live('/api/events', { data: show, line: ok => { up = ok; isle() } })
 $('#ip').onchange = e => call('ip', { ip: e.target.value })
 $('#say').onsubmit = async e => { e.preventDefault(); const t = $('#text').value; if (t.trim() && await call('text', { text: t })) $('#text').value = '' }

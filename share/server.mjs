@@ -22,6 +22,7 @@ const INBOX = process.env.NEXUS_DIR || path.join(os.homedir(), 'Downloads', 'NEX
 const PARTS = path.join(INBOX, '.nexus-parts')
 const PHONE_PORT = +(process.env.NEXUS_PHONE_PORT || 8790), DESK_PORT = +(process.env.NEXUS_DESK_PORT || 8791)
 const CHUNK = 4 << 20, SPARE = 200 << 20, IDLE_STOP = 30 * 60e3, PART_DAYS = 7
+const PIC = /\.(jpe?g|png|webp|gif)$/i
 const OUTBOX = path.join(os.tmpdir(), 'nexus-share-out-' + process.pid)
 
 const id = (n = 16) => crypto.randomBytes(n).toString('base64url')
@@ -41,7 +42,7 @@ const deskView = () => ({
   on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note, qr: S.on && S.ip ? qrSvg(`${link()}/#${S.token}`) : '',
   devs: [...S.devs.values()].filter(d => d.status !== 'no').map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d) })),
   out: S.out.map(({ id, name, size }) => ({ id, name, size })),
-  items: S.items.slice(-60).map(({ id, dir, kind, name, text, size, live, speed, state, dev, quiet }) => ({ id, dir, kind, name, text, size, live, speed, dev, state: state === 'active' && quiet >= 5 ? 'paused' : state })),
+  items: S.items.slice(-60).map(({ id, dir, kind, name, text, size, live, speed, state, dev, quiet, saved }) => ({ pic: !!saved && PIC.test(name) && size < 40e6, id, dir, kind, name, text, size, live, speed, dev, state: state === 'active' && quiet >= 5 ? 'paused' : state })),
 })
 const phoneView = d => ({
   status: d.status, code: d.code, laptop: d.status === 'ok' ? os.hostname().replace(/\.(local|lan|home)$/i, '') : '',
@@ -201,7 +202,7 @@ const finish = u => (u.fin ??= (async () => {
   ups.delete(u.key)
   const saved = path.basename(p)
   doneJobs.set(u.job, saved)
-  Object.assign(u.item, { state: 'done', live: u.size, name: saved, speed: 0 }); push()
+  Object.assign(u.item, { state: 'done', saved: p, live: u.size, name: saved, speed: 0 }); push()
   return saved
 })())
 async function writeChunk(req, d, key, q) {
@@ -309,6 +310,12 @@ async function desk(req, res, url) {
     if (p === '/') return page(res, 'desk.html')
     if (p === '/look.css' || p === '/common.js') return page(res, p.slice(1))
     if (p === '/api/events') return events(req, res, desks, deskView())
+    if (p === '/api/pic') { // preview of a picture that just arrived
+      const i = S.items.find(i => i.id === url.searchParams.get('id') && i.saved && PIC.test(i.name)), f = i && await fsp.readFile(i.saved).catch(() => null)
+      if (!f) throw new Bad(404, 'Not found.')
+      res.writeHead(200, { 'content-type': 'image/' + PIC.exec(i.name)[1].toLowerCase().replace('jpg', 'jpeg'), 'cache-control': 'private, max-age=600' })
+      return res.end(f)
+    }
     if (p === '/api/hello') return json(res, { app: 'nexus-share' })
     throw new Bad(404, 'Not found.')
   }
