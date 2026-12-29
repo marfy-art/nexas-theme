@@ -10,13 +10,17 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { cleanName, parseRange, pickAddresses } from './util.mjs'
+import { wifiText } from './hotspot.mjs'
+import dns from 'node:dns/promises'
+import { isCheck, openPortal } from './portal.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-test-'))
-const PP = 20000 + (process.pid % 20000) * 2, DP = PP + 1, P = `http://127.0.0.1:${PP}`, D = `http://127.0.0.1:${DP}`
+const PICK = path.join(DIR, 'ছবি folder')
+const PP = 20000 + (process.pid % 12000) * 2, DP = PP + 1, P = `http://127.0.0.1:${PP}`, D = `http://127.0.0.1:${DP}`
 const wait = ms => new Promise(r => setTimeout(r, ms))
 let child
 async function boot() {
-  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
+  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
   for (let i = 0; i < 50; i++) { try { await fetch(D + '/api/hello'); return } catch { await wait(100) } }
   throw new Error('server did not start')
 }
@@ -96,6 +100,17 @@ test('phone to laptop: cut line, damaged piece, second line, then complete', asy
   assert.deepEqual(await begin('../ছবি.bin', big.length, 'j1'), { code: 200, done: true, saved: e.saved }, 'lost answer does not make a copy')
   assert.equal((await sendAll('../ছবি.bin', big, 'j2')).saved, 'ছবি (1).bin'.normalize('NFC'), 'never overwrites')
 })
+test('pieces over several lines, in any order', async () => {
+  const M = 1 << 20, p = (a, b) => big.subarray(a * M, b * M)
+  const s = await begin('lanes.bin', big.length, 'l1')
+  const r = await Promise.all([piece(s.id, 8 * M, p(8, 11)), piece(s.id, 4 * M, p(4, 8))])
+  assert.deepEqual(r.map(x => [x.code, x.offset]), [[200, 0], [200, 0]])
+  const again = await begin('lanes.bin', big.length, 'l1'); assert.equal(again.offset, 0); assert.deepEqual(again.have, [[4 * M, 8 * M], [8 * M, 11 * M]])
+  assert.equal((await state()).items.at(-1).live, 7 * M)
+  assert.equal((await piece(s.id, 5 * M, p(5, 6))).code, 409, 'a saved piece is not taken twice')
+  const [a, b] = await Promise.all([piece(s.id, 0, p(0, 2)), piece(s.id, 2 * M, p(2, 4))])
+  assert.ok(a.done || b.done); assert.ok(fs.readFileSync(path.join(DIR, 'lanes.bin')).equals(big))
+})
 test('empty file, huge file, cancel', async () => {
   assert.equal((await begin('empty.txt', 0, 'j3')).saved, 'empty.txt'); assert.equal(fs.statSync(path.join(DIR, 'empty.txt')).size, 0)
   assert.equal((await begin('huge', 9e15, 'j4')).code, 507)
@@ -139,6 +154,39 @@ test('goes on after the laptop app crashed', async () => {
   await pair()
   const t = await begin('crash.bin', big.length, 'k2'); assert.equal(t.offset, 4 << 20)
   await sendAll('', big, 'k2', t); assert.ok(fs.readFileSync(path.join(DIR, 'crash.bin')).equals(big))
+})
+test('files go to the folder the user picks', async () => {
+  for (const i of (await state()).items) if (/active|paused/.test(i.state)) await desk('cancel', { id: i.id })
+  const s = await begin('wait.bin', big.length, 'f1'); await piece(s.id, 0, big.subarray(0, 4 << 20))
+  assert.equal((await desk('pickdir')).status, 409, 'not in the middle of a transfer'); await desk('cancel', { id: (await state()).items.at(-1).id })
+  const was = (await state()).folder
+  assert.equal((await desk('pickdir')).status, 200); assert.equal((await state()).folder, PICK); assert.equal(was, DIR)
+  const e = await sendAll('picked.bin', big, 'f2'); assert.ok(fs.readFileSync(path.join(PICK, e.saved)).equals(big)); assert.ok(!fs.existsSync(path.join(DIR, 'picked.bin')))
+  assert.equal((await fetch(P + '/api/pickdir', { method: 'POST', body: '{}' })).status, 401, 'phones cannot change it')
+})
+test('page opens by itself on a phone that joins', async () => {
+  assert.ok(isCheck('connectivitycheck.gstatic.com') && isCheck('captive.apple.com')); assert.ok(!isCheck('mail.google.com') && !isCheck('example.com') && !isCheck('www.google.com.evil.example'))
+  let busy = true
+  const p = await openPortal({ ip: '127.0.0.1', page: () => 'http://127.0.0.1:1/#t', busy: () => busy, dnsPort: PP + 7, webPort: PP + 9 })
+  try {
+    const r = new dns.Resolver({ timeout: 2000, tries: 1 }); r.setServers(['127.0.0.1:' + (PP + 7)])
+    assert.deepEqual(await r.resolve4('connectivitycheck.gstatic.com'), ['127.0.0.1']); await assert.rejects(r.resolve6('connectivitycheck.gstatic.com'), { code: 'ENODATA' })
+    const ask = () => fetch(`http://127.0.0.1:${PP + 9}/generate_204`, { redirect: 'manual' })
+    let a = await ask(); assert.equal(a.status, 302); assert.equal(a.headers.get('location'), 'http://127.0.0.1:1/#t')
+    p.free('127.0.0.1'); assert.equal((await ask()).status, 204, 'then the phone has normal internet')
+    p.forget(); assert.equal((await ask()).status, 302, 'and again after it joins anew')
+  } finally { p.close() }
+})
+test('own Wi-Fi: only after a yes, off together with sharing', async () => {
+  assert.equal(wifiText('Test; Wi-Fi', 'secret:12'), 'WIFI:T:WPA;S:Test\\; Wi-Fi;P:secret\\:12;;')
+  const until = async want => { for (let i = 0; i < 60; i++) { const h = (await state()).hotspot; if (h.state === want) return h; await wait(100) } assert.fail('never became ' + want) }
+  let h = (await state()).hotspot; assert.equal(h.can, true); assert.equal(h.allow, null); assert.equal(h.state, 'off'); assert.equal(h.pass, undefined)
+  assert.equal((await fetch(P + '/api/hotspot', { method: 'POST', body: '{"allow":true}' })).status, 401, 'phones cannot switch it')
+  assert.equal((await desk('hotspot', {})).status, 400)
+  if (!(await state()).ips.length) return // this computer has no network to pretend with
+  await desk('hotspot', { allow: true }); h = await until('on'); assert.equal(h.ssid, 'Test; Wi-Fi'); assert.match(h.qr, /^<svg/)
+  await desk('stop'); await until('off'); await desk('start'); await until('on')
+  await desk('hotspot', { allow: false }); await until('off')
 })
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)

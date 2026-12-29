@@ -10,16 +10,22 @@ You need [Node.js](https://nodejs.org) 22 or newer. Nothing else to install.
 - **Mac:** double-click `start.command`
 - **Terminal:** `node share/server.mjs`
 
-The laptop page opens at `http://127.0.0.1:8791`. The full NEXUS desktop, with the same sharing inside, is at `http://127.0.0.1:8791/desktop`.
+The NEXUS desktop opens at `http://127.0.0.1:8791/desktop` with the Share window ready. A plain page without the desktop is at `http://127.0.0.1:8791/simple`.
 
 ## Use
 
-1. Put the phone and the laptop on the same Wi-Fi. The router does not need internet
+0. **Windows:** press **Allow** once if NEXUS may turn on the laptop's own Wi-Fi together with sharing. Then there is one QR: the phone joins the laptop, and shows a "Sign in to Wi-Fi" message, the way a hotel Wi-Fi does. Tapping it opens NEXUS. Some phones open it without the tap, but Android decides that, not NEXUS. If there is no message, turn off mobile data and scan the code that then shows on the laptop. The router is only the spare way. NEXUS uses the hotspot name and password already set in Windows, sets it to 5 GHz while sharing and puts the old band back afterwards. If the app is closed by force the hotspot can stay on; Windows turns it off after a few minutes without a phone
+1. Otherwise put the phone and the laptop on the same Wi-Fi. The router does not need internet
 2. Scan the QR code with the phone camera, or open the address shown and type the PIN
 3. Check that both screens show the same number, then press **Allow** on the laptop
 4. Send files or text from either side
 
-Files from the phone go to `Downloads/NEXUS`. A file with the same name is never replaced.
+Files from the phone go to `Downloads/NEXUS`. Press **Change** in the Share window to pick another folder; it is remembered in `.nexus-share.json` in your home folder. A file with the same name is never replaced.
+
+## Speed and screen
+
+- The phone sends pieces over 3 lines at once. The real limit is the Wi-Fi: use 5 GHz on both devices, stay near the router, or connect the laptop to the router by cable
+- The page keeps the phone screen on while it sends. Pressing the power button or leaving the page can still pause it; it goes on when you come back
 
 ## If the connection drops
 
@@ -36,7 +42,7 @@ Files from the phone go to `Downloads/NEXUS`. A file with the same name is never
 
 ## Not done yet
 
-- Laptop making its own Wi-Fi network when there is no router
+- The laptop's own Wi-Fi is not tested yet when the laptop itself has no connection at all
 - Sending whole folders
 - Files dropped on the laptop page are copied to a temporary folder first, so a 5 GB file needs 5 GB of free space until it is removed. The real app will read them in place
 - Tests on real phones and on Windows

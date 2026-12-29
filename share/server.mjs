@@ -13,13 +13,16 @@ import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
+import { openPortal } from './portal.mjs'
+import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import { cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
 if (!zlib.crc32) { console.error('NEXUS share needs Node.js 20.15 or newer (22.2 or newer on version 22).'); process.exit(1) }
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui')
-const INBOX = process.env.NEXUS_DIR || path.join(os.homedir(), 'Downloads', 'NEXUS')
-const PARTS = path.join(INBOX, '.nexus-parts')
+const HOME_BOX = path.join(os.homedir(), 'Downloads', 'NEXUS'), CONFIG = path.join(os.homedir(), '.nexus-share.json')
+let INBOX = process.env.NEXUS_DIR || HOME_BOX // where files from the phone go, the user can change it
+let PARTS = path.join(INBOX, '.nexus-parts')
 const PHONE_PORT = +(process.env.NEXUS_PHONE_PORT || 8790), DESK_PORT = +(process.env.NEXUS_DESK_PORT || 8791)
 const CHUNK = 4 << 20, SPARE = 200 << 20, IDLE_STOP = 30 * 60e3, PART_DAYS = 7
 const PIC = /\.(jpe?g|png|webp|gif)$/i
@@ -29,7 +32,9 @@ const id = (n = 16) => crypto.randomBytes(n).toString('base64url')
 const digits = n => String(crypto.randomInt(10 ** n)).padStart(n, '0')
 const same = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)) }
 
-const S = { on: false, token: '', pin: '', bad: 0, port: 0, ip: '', ips: [], devs: new Map(), items: [], out: [], used: Date.now(), note: '' }
+const S = { on: false, token: '', pin: '', bad: 0, port: 0, ip: '', pick: '', ips: [], devs: new Map(), items: [], out: [], used: Date.now(), note: '' }
+// The laptop's own Wi-Fi. allow: null = not asked yet, true = switch it on together with sharing
+const H = { can: false, allow: null, state: 'off', ssid: '', pass: '', qr: '', ip: '', why: '', ours: false, since: 0, joined: false }
 const ups = new Map()   // partial uploads by key
 const doneJobs = new Map(), stoppedJobs = new Set()
 const desks = new Set()
@@ -39,8 +44,9 @@ let phoneServer = null
 const online = d => Date.now() - d.seen < 14e3
 const link = () => (S.on && S.ip ? `http://${S.ip}:${S.port}` : '')
 const deskView = () => ({
-  on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note, qr: S.on && S.ip ? qrSvg(`${link()}/#${S.token}`) : '',
-  devs: [...S.devs.values()].filter(d => d.status !== 'no').map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d) })),
+  on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note,
+  hotspot: { can: H.can, allow: H.allow, state: H.state, ip: H.ip, why: H.why, joined: H.joined, ...(H.state === 'on' && { ssid: H.ssid, pass: H.pass, qr: H.qr }) }, qr: S.on && S.ip ? qrSvg(`${link()}/#${S.token}`) : '',
+  devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d) })),
   out: S.out.map(({ id, name, size }) => ({ id, name, size })),
   items: S.items.slice(-60).map(({ id, dir, kind, name, text, size, live, speed, state, dev, quiet, saved }) => ({ pic: !!saved && PIC.test(name) && size < 40e6, id, dir, kind, name, text, size, live, speed, dev, state: state === 'active' && quiet >= 5 ? 'paused' : state })),
 })
@@ -84,9 +90,81 @@ function addresses() {
   const next = pickAddresses(os.networkInterfaces())
   if (JSON.stringify(next) === JSON.stringify(S.ips)) return
   S.ips = next
-  if (!next.some(a => a.ip === S.ip)) S.ip = next[0]?.ip || ''
-  push()
+  choose(); push()
 }
+// The laptop's own Wi-Fi comes first: straight from phone to laptop is faster than through the router.
+function choose() {
+  const has = ip => ip && S.ips.some(a => a.ip === ip), router = S.ips.find(a => a.ip !== H.ip)?.ip
+  if (!has(S.pick)) S.pick = ''
+  S.ip = S.pick || (has(H.ip) ? H.ip : router || S.ips[0]?.ip || '')
+}
+
+/* ---------- the laptop's own Wi-Fi ---------- */
+let hotTurn = Promise.resolve()
+const hotQueued = f => () => (hotTurn = hotTurn.then(f).catch(e => { console.error(e); H.state = 'failed'; H.why = 'The Wi-Fi of the laptop could not be changed.' }).then(push))
+const hotOn = hotQueued(async () => {
+  if (!H.can || !H.allow || !S.on || H.state === 'on') return
+  H.state = 'starting'; H.why = ''; push()
+  const before = pickAddresses(os.networkInterfaces()).map(a => a.ip), r = await hotspot('on')
+  if (!r.ok) { H.state = 'failed'; H.why = WHY[r.why] || 'Windows could not start it.'; return }
+  H.ours = r.was !== 'On' || !!config.hotspotOurs // one the user had already started is left alone afterwards
+  await remember({ hotspotOurs: H.ours }) // still known after a crash
+  let ip = ''
+  for (let i = 0; i < 24 && !ip; i++) {
+    const now = pickAddresses(os.networkInterfaces()).map(a => a.ip)
+    ip = now.find(a => a === '192.168.137.1') || now.find(a => !before.includes(a)) || (process.env.NEXUS_HOTSPOT && now[0]) || ''
+    if (!ip) await new Promise(r => setTimeout(r, 500))
+  }
+  if (!ip) { H.state = 'failed'; H.why = 'It started, but got no address.'; if (H.ours) await hotspot('off'); H.ours = false; return }
+  Object.assign(H, { state: 'on', ssid: r.ssid, pass: r.pass, ip, since: Date.now(), joined: false, qr: '' })
+  try { H.qr = qrSvg(wifiText(r.ssid, r.pass)) } catch {} // a very long name or password does not fit: the text is shown
+  if (r.band != null) await remember({ hotspotBand: r.band })
+  if (r.rest) await remember({ hotspotRest: true })
+  addresses(); choose()
+  if (!process.env.NEXUS_HOTSPOT) greet(ip)
+})
+// Windows needs a few seconds before the new address can be used, so this tries again until it works.
+async function greet(ip) {
+  for (let i = 0, p; i < 20 && H.ip === ip && !portal; i++) {
+    try {
+      p = await openPortal({ ip, page: () => `http://${ip}:${S.port}/#${S.token}`, busy: c => [...S.devs.values()].some(d => d.addr === c && d.window && online(d)) })
+      if (H.ip === ip && !portal) portal = p; else p.close()
+      return
+    } catch (e) { if (i === 19) console.error('The page cannot open by itself on phones:', e.code || e.message) }
+    await new Promise(r => setTimeout(r, 700))
+  }
+}
+let portal = null
+const hotOff = hotQueued(async () => {
+  const mine = H.ours && H.state === 'on'
+  portal?.close(); portal = null
+  Object.assign(H, { state: 'off', ssid: '', pass: '', qr: '', ip: '', why: '', ours: false, joined: false })
+  if (mine) { await hotspot('off', config.hotspotBand, config.hotspotRest); await remember({ hotspotOurs: false, hotspotBand: undefined, hotspotRest: undefined }) }
+  addresses(); choose()
+})
+let missed = 0, looking = false
+setInterval(async () => {
+  if (H.state !== 'on') return
+  if (!pickAddresses(os.networkInterfaces()).some(a => a.ip === H.ip)) {
+    // Windows switches it off after about 5 minutes without a phone: start it again. Earlier than that, the user did it: leave it off.
+    const slept = Date.now() - H.since > 280e3
+    portal?.close(); portal = null
+    Object.assign(H, { state: 'off', ip: '', ours: false, joined: false }); push()
+    if (slept) hotOn()
+    return
+  }
+  if (looking) return // a sleeping phone answers slowly
+  looking = true
+  const ip = H.ip, j = await joined(ip).catch(() => false)
+  looking = false
+  if (H.ip !== ip) return
+  missed = j ? 0 : missed + 1 // a sleeping phone may skip an answer
+  if (j !== H.joined && (j || missed > 3)) { H.joined = j; S.pick = ''; if (!j) portal?.forget(); choose(); push() }
+}, 3000).unref()
+
+/* ---------- settings that are remembered ---------- */
+let config = {}
+async function remember(x) { Object.assign(config, x); if (!process.env.NEXUS_DIR) await fsp.writeFile(CONFIG, JSON.stringify(config)).catch(() => {}) }
 
 /* ---------- small http helpers ---------- */
 class Bad extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra } }
@@ -160,6 +238,14 @@ async function finalPath(name) {
   }
 }
 const partFile = k => path.join(PARTS, k + '.part'), metaFile = k => path.join(PARTS, k + '.json')
+async function useFolder(dir) { // makes sure files can really be saved there
+  const parts = path.join(dir, '.nexus-parts'), probe = path.join(parts, 'probe-' + id(6))
+  await fsp.mkdir(parts, { recursive: true })
+  await fsp.writeFile(probe, ''); await fsp.rm(probe, { force: true })
+  if (ups.size) throw new Bad(409, 'Wait for the transfer to finish, or cancel it. Then change the folder.')
+  INBOX = dir; PARTS = parts
+  if (process.platform === 'win32') execFile('attrib', ['+h', parts], () => {})
+}
 async function saveMeta(u) {
   const t = metaFile(u.key) + '.tmp'
   await fsp.writeFile(t, JSON.stringify({ name: u.name, size: u.size, offset: u.offset }))
@@ -167,7 +253,8 @@ async function saveMeta(u) {
 }
 async function dropUpload(u, files = true) {
   ups.delete(u.key)
-  u.gone = true; u.req?.destroy(); await u.idle
+  u.gone = true
+  for (const r of [...u.reqs]) { r.req.destroy(); await r.idle }
   await u.fh?.close().catch(() => {}); u.fh = null
   if (files) await Promise.all([partFile(u.key), metaFile(u.key)].map(f => fsp.rm(f, { force: true })))
 }
@@ -185,22 +272,25 @@ async function openUpload(d, b) {
     let offset = 0
     try { const m = JSON.parse(await fsp.readFile(metaFile(key), 'utf8')); if (m.size === size && (await fsp.stat(partFile(key))).size >= m.offset) offset = m.offset } catch {}
     u = ups.get(key)
-    if (!u) { u = { key, name, size, offset, idle: Promise.resolve() }; ups.set(key, u) }
+    if (!u) { u = { key, name, size, offset, have: [], reqs: new Set(), saving: Promise.resolve() }; ups.set(key, u) }
   }
   if (!u.item) {
     try { await room(size - u.offset) } catch (e) { if (!u.fh) ups.delete(key); throw e }
     u.job = job; u.dev = d.id
     u.item = S.items.find(i => i.job === job) || add({ dir: 'in', kind: 'file', name, size, dev: d.name, job })
-    u.item.last = u.item.live = u.offset
+    u.item.last = u.item.live = liveOf(u)
   }
   u.item.state = 'active'
   u.opening ??= fsp.open(partFile(key), fs.constants.O_RDWR | fs.constants.O_CREAT, 0o600).then(h => { u.fh = h })
   try { await u.opening } catch (e) { ups.delete(key); u.item.state = 'failed'; throw e }
   push()
   if (u.offset === size) return { done: true, saved: await finish(u) }
-  return { id: key, offset: u.offset, chunk: CHUNK }
+  return { id: key, offset: u.offset, have: u.have, chunk: CHUNK }
 }
+// Pieces come over several lines at once. `offset` = everything before it is saved, `have` = saved pieces after it.
+const liveOf = u => u.offset + u.have.reduce((n, [a, b]) => n + b - a, 0) + [...u.reqs].reduce((n, r) => n + r.got, 0)
 const finish = u => (u.fin ??= (async () => {
+  await u.saving
   await u.fh.sync(); await u.fh.close(); u.fh = null
   const p = await finalPath(u.name)
   await fsp.rename(partFile(u.key), p); await fsp.chmod(p, 0o644).catch(() => {})
@@ -214,35 +304,44 @@ const finish = u => (u.fin ??= (async () => {
 async function writeChunk(req, d, key, q) {
   let u = ups.get(key)
   if (!u || u.dev !== d.id || !u.item) throw new Bad(410, 'This transfer was stopped on the laptop.')
-  while (u.req) { u.req.destroy(); await u.idle } // the old line is dead, the new one wins
-  const at = +q.get('at'), crc = +q.get('crc'), len = +req.headers['content-length']
+  const at = +q.get('at'), crc = +q.get('crc'), len = +req.headers['content-length'], end = at + len
+  if (!(at >= 0 && len > 0 && len <= CHUNK && end <= u.size)) throw new Bad(400, 'Bad piece.')
+  for (let old; (old = [...u.reqs].find(r => r.at < end && at < r.end));) { old.req.destroy(); await old.idle } // the old line is dead, the new one wins
   if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
-  if (at !== u.offset) throw new Bad(409, 'Out of step.', { offset: u.offset })
-  if (!(len > 0 && len <= CHUNK && at + len <= u.size)) throw new Bad(400, 'Bad piece.')
+  if (at < u.offset || u.have.some(([a, b]) => a < end && at < b)) throw new Bad(409, 'Out of step.', { offset: u.offset, have: u.have })
   let free
-  u.idle = new Promise(r => (free = r)); u.req = req
+  const r = { req, at, end, got: 0, idle: new Promise(r => (free = r)) }
+  u.reqs.add(r)
   req.setTimeout(20e3, () => req.destroy())
   u.item.state = 'active'
   try {
-    let got = 0, sum = 0
+    const buf = Buffer.allocUnsafe(len) // checked in memory first, then written in one go
     for await (const c of req) {
-      if (got + c.length > len) throw new Bad(400, 'Bad piece.')
-      for (let o = 0; o < c.length;) o += (await u.fh.write(c, o, c.length - o, at + got + o)).bytesWritten
-      sum = zlib.crc32(c, sum); got += c.length; u.item.live = at + got
+      if (r.got + c.length > len) throw new Bad(400, 'Bad piece.')
+      c.copy(buf, r.got); r.got += c.length; u.item.live = liveOf(u)
     }
     if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
-    if (got !== len) throw new Bad(400, 'The piece was cut short.')
-    if (sum !== crc) throw new Bad(422, 'A piece arrived damaged.', { offset: u.offset })
-    u.offset += len
+    if (r.got !== len) throw new Bad(400, 'The piece was cut short.')
+    if (zlib.crc32(buf) !== crc) throw new Bad(422, 'A piece arrived damaged.', { offset: u.offset })
+    for (let o = 0; o < len;) o += (await u.fh.write(buf, o, len - o, at + o)).bytesWritten
+    if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
+    r.got = 0; u.have.push([at, end]); u.have.sort((a, b) => a[0] - b[0])
+    const was = u.offset
+    while (u.have[0]?.[0] === u.offset) u.offset = u.have.shift()[1]
     if (u.offset === u.size) return { done: true, saved: await finish(u) }
-    await saveMeta(u)
+    if (u.offset > was) await (u.saving = u.saving.then(() => (u.fin || u.gone ? null : saveMeta(u))).catch(() => {})) // a missed note only means a little is sent again
     return { offset: u.offset }
   } catch (e) {
-    if (u.item && u.item.state === 'active') { u.item.live = u.offset; u.item.state = e.code === 'ENOSPC' ? 'failed' : 'paused'; u.item.speed = 0 }
+    u.reqs.delete(r)
+    if (u.item && u.item.state === 'active') {
+      u.item.live = liveOf(u)
+      if (e.code === 'ENOSPC') u.item.state = 'failed'; else if (!u.reqs.size) u.item.state = 'paused'
+      if (u.item.state !== 'active') u.item.speed = 0
+    }
     push()
     if (u.gone && !(e instanceof Bad)) throw new Bad(410, 'This transfer was stopped on the laptop.')
     throw e
-  } finally { u.req = null; free() }
+  } finally { u.reqs.delete(r); free() }
 }
 function add(i) { const o = { id: id(9), live: 0, speed: 0, state: 'active', ...i }; S.items.push(o); if (S.items.length > 300) S.items.splice(0, 100); return o }
 
@@ -273,8 +372,17 @@ async function sendFile(req, res, d, f) {
 
 /* ---------- phone side ---------- */
 const cookieDev = req => { const c = /(?:^|;\s*)nx=([\w-]{20,60})/.exec(req.headers.cookie || ''); return c && S.devs.get(c[1]) }
+// The small sign-in window phones open after joining a Wi-Fi. A real browser needs that Wi-Fi to count as working, so it is let go.
+const inWindow = req => { const ua = req.headers['user-agent'] || ''; return /; wv\)|CaptiveNetworkSupport/.test(ua) || (/iPhone|iPad/.test(ua) && !/Safari\//.test(ua)) }
 async function phone(req, res, url) {
   const p = url.pathname, m = req.method
+  if (process.env.NEXUS_LOG && !/ping|\/up\//.test(p)) console.log(new Date().toTimeString().slice(0, 8), 'phone', m, p, req.socket.remoteAddress, p === '/' ? req.headers['user-agent'] : '')
+  if (p === '/' && !inWindow(req)) portal?.free(req.socket.remoteAddress)
+  if (p === '/api/browser' && m === 'POST') { // this window cannot pick files: the phone's browser takes over
+    portal?.free(req.socket.remoteAddress)
+    const c = /(?:^|;\s*)nx=([\w-]{20,60})/.exec(req.headers.cookie || ''); if (c) { S.devs.get(c[1])?.sse.forEach(r => r.end()); S.devs.delete(c[1]); push() }
+    return json(res, { ok: true })
+  }
   if (m === 'GET' && (p === '/' || p === '/phone.html')) return page(res, 'phone.html')
   if (m === 'GET' && (p === '/look.css' || p === '/common.js')) return page(res, p.slice(1))
   if (p === '/api/join' && m === 'POST') {
@@ -287,8 +395,8 @@ async function phone(req, res, url) {
     }
     const client = String(b.client || id()).slice(0, 60)
     for (const [k, d] of S.devs) if (d.client === client && d.status !== 'ok') S.devs.delete(k)
-    if ([...S.devs.values()].filter(d => d.status === 'wait').length >= 5) throw new Bad(429, 'Too many phones are waiting. Try again in a moment.')
-    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', code: digits(2), sse: new Set(), seen: Date.now() }
+    if ([...S.devs.values()].filter(d => d.status === 'wait' && online(d)).length >= 5) throw new Bad(429, 'Too many phones are waiting. Try again in a moment.')
+    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', addr: req.socket.remoteAddress, window: inWindow(req), code: digits(2), sse: new Set(), seen: Date.now() }
     S.devs.set(secret, d); S.used = Date.now(); push()
     return json(res, { ok: true }, 200, { 'set-cookie': `nx=${secret}; HttpOnly; SameSite=Lax; Path=/` })
   }
@@ -313,7 +421,8 @@ async function phone(req, res, url) {
 async function desk(req, res, url) {
   const p = url.pathname, m = req.method
   if (m === 'GET') {
-    if (p === '/') return page(res, 'desk.html')
+    if (p === '/') { res.writeHead(302, { location: '/desktop#share' }); return res.end() }
+    if (p === '/simple') return page(res, 'desk.html')
     if (p === '/desktop' || p === '/desktop/') return desktop(res)
     if (p === '/look.css' || p === '/common.js') return page(res, p.slice(1))
     if (p === '/api/events') return events(req, res, desks, deskView())
@@ -342,7 +451,7 @@ async function desk(req, res, url) {
   const b = await body(req), dev = [...S.devs.entries()].find(([, d]) => d.id === b.id)
   if (p === '/api/start') { S.note = ''; await start() }
   else if (p === '/api/stop') await stop()
-  else if (p === '/api/ip') { if (S.ips.some(a => a.ip === b.ip)) S.ip = b.ip }
+  else if (p === '/api/ip') { if (S.ips.some(a => a.ip === b.ip)) { S.pick = b.ip; choose() } }
   else if (p === '/api/allow') { if (dev && dev[1].status === 'wait') { dev[1].status = 'ok'; S.used = Date.now() } }
   else if (p === '/api/deny') {
     if (dev) {
@@ -357,6 +466,11 @@ async function desk(req, res, url) {
   else if (p === '/api/cancel') { const u = [...ups.values()].find(u => u.item?.id === b.id); if (u && !u.fin) { u.item.state = 'stopped'; stoppedJobs.add(u.job); await dropUpload(u) } }
   else if (p === '/api/clear') S.items = S.items.filter(i => i.state === 'active' || i.state === 'paused')
   else if (p === '/api/folder') openPath(INBOX)
+  else if (p === '/api/pickdir') await pickFolder()
+  else if (p === '/api/hotspot') {
+    if (typeof b.allow !== 'boolean') throw new Bad(400, 'Bad request.')
+    H.allow = b.allow; await remember({ hotspot: b.allow }); b.allow ? hotOn() : hotOff()
+  }
   else if (p === '/api/show' || p === '/api/reshare') { // a file that came from a phone
     const i = S.items.find(i => i.id === b.id && i.saved), st = i && await fsp.stat(i.saved).catch(() => null)
     if (p === '/api/show') st ? revealPath(i.saved) : openPath(INBOX)
@@ -366,6 +480,27 @@ async function desk(req, res, url) {
   }
   else throw new Bad(404, 'Not found.')
   push(); json(res, { ok: true })
+}
+/* the normal "choose a folder" window of the computer */
+let picking = false
+function askFolder() {
+  if (process.env.NEXUS_PICK !== undefined) return Promise.resolve(process.env.NEXUS_PICK) // for the tests
+  const win = `[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;$o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;ShowInTaskbar=$false;Opacity=0;StartPosition='CenterScreen'};$o.Show();$o.Activate();$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.Description='Save files from the phone in this folder';$d.SelectedPath=$env:NEXUS_NOW;if($d.ShowDialog($o) -eq 'OK'){[Console]::Write($d.SelectedPath)};$o.Close()`
+  const [cmd, args] = process.platform === 'win32' ? ['powershell.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command', win]]
+    : process.platform === 'darwin' ? ['osascript', ['-e', 'POSIX path of (choose folder with prompt "Save files from the phone in this folder")']]
+    : ['zenity', ['--file-selection', '--directory']]
+  return new Promise((ok, no) => execFile(cmd, args, { env: { ...process.env, NEXUS_NOW: INBOX } }, (e, out) => (e?.code === 'ENOENT' ? no(new Bad(500, 'The folder window could not be opened.')) : ok(out.trim()))))
+}
+async function pickFolder() {
+  if (picking) throw new Bad(409, 'The folder window is already open. Look behind the browser.')
+  if (ups.size) throw new Bad(409, 'Wait for the transfer to finish, or cancel it. Then change the folder.')
+  picking = true
+  try {
+    const dir = await askFolder()
+    if (!dir) return // closed without choosing
+    try { await useFolder(path.resolve(dir)) } catch (e) { throw e instanceof Bad ? e : new Bad(400, 'Files cannot be saved in that folder. Pick another one.') }
+    await remember({ folder: INBOX })
+  } finally { picking = false }
 }
 const openPath = x => execFile(...(process.platform === 'darwin' ? ['open', [x]] : process.platform === 'win32' ? ['explorer.exe', [x]] : ['xdg-open', [x]]), () => {})
 const revealPath = x => process.platform === 'darwin' ? execFile('open', ['-R', x], () => {}) : process.platform === 'win32' ? execFile('explorer.exe', ['/select,' + x], () => {}) : openPath(path.dirname(x))
@@ -379,11 +514,11 @@ const start = queued(async () => {
   Object.assign(S, { token: id(), pin: digits(6), bad: 0, used: Date.now(), ips: [], items: [] })
   phoneServer = serve(phone)
   S.port = await listen(phoneServer, PHONE_PORT, '0.0.0.0')
-  S.on = true; addresses(); push()
+  S.on = true; addresses(); push(); hotOn()
 })
 const stop = queued(async (note = '') => {
   if (!S.on) return
-  S.on = false; S.note = note
+  S.on = false; S.note = note; hotOff()
   for (const d of S.devs.values()) for (const r of d.sse) r.write('event: bye\ndata: 1\n\n')
   for (const u of [...ups.values()]) { if (u.item?.state === 'active') u.item.state = 'paused'; if (!u.fin) await dropUpload(u, false) } // unfinished pieces stay for later
   await new Promise(r => setTimeout(r, 100))
@@ -404,10 +539,14 @@ async function sweep() {
 
 const show = u => { if (!process.argv.includes('--no-open')) process.platform === 'win32' ? execFile('rundll32', ['url.dll,FileProtocolHandler', u], () => {}) : openPath(u) }
 const running = await fetch(`http://127.0.0.1:${DESK_PORT}/api/hello`, { signal: AbortSignal.timeout(800) }).then(r => r.json()).catch(() => 0)
-if (running?.app === 'nexus-share') { console.log('NEXUS share is already running.'); show(`http://127.0.0.1:${DESK_PORT}/`); setTimeout(() => process.exit(), 500) } else {
+if (running?.app === 'nexus-share') { console.log('NEXUS share is already running.'); show(`http://127.0.0.1:${DESK_PORT}/desktop#share`); setTimeout(() => process.exit(), 500) } else {
+  if (!process.env.NEXUS_DIR) try { config = JSON.parse(await fsp.readFile(CONFIG, 'utf8')) || {} } catch {}
+  if (typeof config.hotspot === 'boolean') H.allow = config.hotspot
+  hotspot('can').then(r => { H.can = r.ok || ['NoProfile', 'WiFiDeviceOff'].includes(r.why); push(); hotOn() })
+  if (config.folder) try { await fsp.access(config.folder); await useFolder(config.folder) } catch {} // folder gone, like an unplugged drive: Downloads/NEXUS is used
   await sweep(); await start()
   const at = `http://127.0.0.1:${await listen(serve(desk), DESK_PORT, '127.0.0.1')}/`
-  console.log(`NEXUS share is running.\n  Laptop page : ${at}\n  Desktop     : ${at}desktop\n  Files go to : ${INBOX}\n  Stop        : Ctrl+C`)
-  show(at)
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { await stop(); process.exit() })
+  console.log(`NEXUS share is running.\n  Desktop     : ${at}desktop\n  Simple page : ${at}simple\n  Files go to : ${INBOX}\n  Stop        : Ctrl+C`)
+  show(at + 'desktop#share')
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { await stop(); await hotTurn; process.exit() })
 }

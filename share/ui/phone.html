@@ -22,7 +22,8 @@ form.row{align-items:flex-end}
       <button class="fold glass" id="pick"></button>
       <input type="file" id="files" multiple hidden>
     </section>
-    <section class="glass" id="upBox" hidden><h2>Sending to laptop</h2><ul id="ups"></ul><p class="sm dim" id="keep">Keep this page open and the screen on until it finishes.</p></section>
+    <section class="glass" id="stuck" hidden style="display:grid;gap:12px"><h2>Did your files not open?</h2><p class="sm dim">This small window cannot open files on some phones. Press the button, then scan the code on the laptop once more.</p><button class="btn main" id="leave">Use my browser</button></section>
+    <section class="glass" id="upBox" hidden><h2>Sending to laptop</h2><ul id="ups"></ul><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
     <section class="glass"><h2>From the laptop</h2><p class="sm dim" id="none">Files shared on the laptop show up here.</p><ul id="outs"></ul></section>
     <section class="glass">
       <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
@@ -71,7 +72,7 @@ setInterval(() => { if (close) fetch('/api/ping', { method: 'POST' }).catch(() =
 
 function show(v) {
   const was = me?.status; me = v; isle()
-  if (v.status === 'wait') return gate(`<h1>Press Allow on the laptop</h1><p id="code" class="num">${v.code}</p><p class="dim">Check that the laptop shows the same number.</p>`)
+  if (v.status === 'wait') return gate(`<h1>Press Allow on the laptop</h1><p id="code" class="num">${v.code}</p><p class="dim">Check that the laptop shows the same number.${tiny ? ' Then you can send files here.</p><p class="dim"><b>Keep this window open.</b> Closing it can drop the Wi-Fi.' : ''}</p>`)
   if (v.status === 'no') { close?.(); close = null; stopAll(); gate('<h1>Disconnected</h1><p class="dim">The laptop did not allow this phone, or removed it.</p><button class="btn main" id="again">Ask again</button>'); $('#again').onclick = () => (token ? join({ token }) : askPin()); return }
   if (was !== 'ok') { $('#gate').hidden = true; $('#home').hidden = false }
   $('#none').hidden = v.out.length + v.texts.length > 0
@@ -84,28 +85,94 @@ $('#outs').onclick = async e => { const b = e.target.closest('[data-copy]'); if 
 
 /* ----- sending ----- */
 $('#pick').innerHTML = folder('Send files to laptop', 'Photos, videos, anything. No size limit.')
-$('#pick').onclick = () => $('#files').click()
-$('#files').onchange = e => { for (const f of e.target.files) Q.push({ id: rid(), f, sent: 0, state: 'wait' }); e.target.value = ''; draw(); run() }
+$('#stuck').style.display = 'none'
+const tiny = /; wv\)/.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent)) // the sign-in window of the phone, not its browser
+$('#pick').onclick = () => {
+  $('#files').click()
+  if (!tiny) return
+  let opened = false; const yes = () => (opened = true) // choosing files hides or blurs this page
+  addEventListener('blur', yes, { once: true }); document.addEventListener('visibilitychange', yes, { once: true }); $('#files').addEventListener('change', yes, { once: true })
+  setTimeout(() => { if (!opened && !document.hidden) { $('#stuck').hidden = false; $('#stuck').style.display = 'grid' } }, 1500)
+}
+$('#leave').onclick = async () => {
+  close?.(); close = null
+  await fetch('/api/browser', { method: 'POST' }).catch(() => {})
+  location.replace('/?leave') // loading a page makes the phone check again: the Wi-Fi now counts as working, so it stays connected
+}
+$('#files').onchange = e => { for (const f of e.target.files) Q.push({ id: rid(), f, sent: 0, state: 'wait', xhrs: new Set() }); e.target.value = ''; draw(); run() }
 const Q = []
 const SMALL = 128 << 10 // pieces shrink when the line keeps dropping and grow again when it is fast
-let bite = 512 << 10
+let bite = 1 << 20
+const LANES = 3 // pieces travel over this many lines at once. A browser allows 6 and live updates need some
 let running = false, wakers = []
 const wake = () => wakers.splice(0).forEach(f => f())
 const nap = ms => new Promise(r => { const t = setTimeout(r, ms); wakers.push(() => { clearTimeout(t); r() }) })
 addEventListener('online', wake); document.addEventListener('visibilitychange', () => document.hidden || wake())
-function piece(q, url, buf, at) {
+function piece(q, url, buf, onSent) {
   return new Promise((ok, no) => {
-    const x = q.xhr = new XMLHttpRequest()
+    const x = new XMLHttpRequest(); q.xhrs.add(x)
     let t; const alive = () => { clearTimeout(t); t = setTimeout(() => x.abort(), 15e3) }
-    x.open('PUT', url); x.upload.onprogress = e => { alive(); q.sent = at + e.loaded; draw() }
+    x.open('PUT', url); x.upload.onprogress = e => { alive(); onSent(e.loaded) }
     x.onloadend = () => {
-      clearTimeout(t); q.xhr = null
+      clearTimeout(t); q.xhrs.delete(x)
       let d = {}; try { d = JSON.parse(x.responseText) } catch {}
       x.status === 200 ? ok(d) : no(Object.assign(new Error(d.error || 'Connection lost'), { code: x.status }))
     }
     alive(); x.send(buf)
   })
 }
+const cut = q => { for (const x of q.xhrs) x.abort() }
+// Sends everything that is still missing. Gives the last answer back, or null when the laptop should be asked again.
+async function pieces(q, s, good) {
+  const f = q.f, have = s.have || [], going = new Map()
+  let next = s.offset, saved = s.offset + have.reduce((n, [a, b]) => n + b - a, 0), lanes = 0, bad = null, end = null
+  const count = () => { q.sent = saved + [...going.values()].reduce((a, b) => a + b, 0); draw() }
+  const take = () => {
+    for (const [a, b] of have) if (next >= a && next < b) next = b
+    if (next >= f.size) return null
+    const a = next; next = Math.min(a + Math.min(bite, s.chunk), have.find(h => h[0] > a)?.[0] ?? f.size)
+    return [a, next]
+  }
+  const lane = async grow => {
+    for (let t; !bad && q.state !== 'stopped' && (t = take());) {
+      const [a, b] = t
+      let buf
+      try { buf = await f.slice(a, b).arrayBuffer() } catch { throw Object.assign(new Error('The phone could not read this file. Pick it again.'), { code: 1 }) }
+      const c = crc32(buf); if (bad || q.state === 'stopped') return
+      const t0 = Date.now()
+      try {
+        const r = await piece(q, `/api/up/${s.id}?at=${a}&crc=${c}`, buf, n => { going.set(a, n); count() })
+        saved += b - a; if (r.done) end = r
+      } finally { going.delete(a) }
+      const ms = Date.now() - t0
+      if (ms < 700) bite = Math.min(bite * 2, s.chunk); else if (ms > 6000) bite = Math.max(bite / 2, SMALL)
+      good(); count(); grow()
+    }
+  }
+  await new Promise(ok => {
+    const grow = () => { while (!bad && next < f.size && lanes < (bite >= 512 << 10 ? LANES : 1)) { lanes++; lane(grow).catch(e => { if (!bad) { bad = e; cut(q) } }).finally(() => { if (!--lanes) ok() }) } }
+    grow(); if (!lanes) ok()
+  })
+  if (bad) throw bad
+  return end && { ...s, ...end }
+}
+/* ----- keeps the screen on while files are moving ----- */
+// The normal way needs https. On a plain Wi-Fi address a tiny playing video does the same job.
+let tv = null, lock = null, wanted = false
+async function screenOn(on) {
+  wanted = on
+  if (navigator.wakeLock) { if (on && !lock && !document.hidden) try { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => (lock = null); if (!wanted) lock.release() } catch {} else if (!on) lock?.release(); return }
+  if (!on) { if (tv) { clearInterval(tv.t); tv.s.getTracks().forEach(t => t.stop()); tv.v.remove(); tv = null } return }
+  if (!tv) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), v = document.createElement('video'); if (!c.captureStream) return
+    c.width = c.height = 32; let n = 0; const paint = () => { x.fillStyle = n++ % 2 ? '#7fb0c4' : '#7fb0c5'; x.fillRect(0, 0, 32, 32) }
+    paint(); const s = c.captureStream(5)
+    v.muted = true; v.playsInline = true; v.srcObject = s; v.setAttribute('aria-hidden', 'true'); v.style.cssText = 'position:fixed;right:4px;bottom:4px;width:6px;height:6px;opacity:.02;pointer-events:none'
+    document.body.append(v); tv = { v, s, t: setInterval(paint, 500) }
+  }
+  tv.v.play().catch(() => {})
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) screenOn(true) })
 async function send(q) {
   const f = q.f
   let wait = 500
@@ -113,18 +180,7 @@ async function send(q) {
     let s = await J('/api/up', { name: f.name, size: f.size, mtime: f.lastModified, job: q.id })
     if (q.state === 'stopped') { if (s.id) J('/api/up/' + s.id, null, 'DELETE').catch(() => {}); return }
     q.up = s.id; q.state = 'send'
-    let at = s.offset, next = null
-    const read = async a => {
-      try { const b = await f.slice(a, Math.min(a + Math.min(bite, s.chunk), f.size)).arrayBuffer(); return { a, b, c: crc32(b) } } catch { throw Object.assign(new Error('The phone could not read this file. Pick it again.'), { code: 1 }) }
-    }
-    while (!s.done) {
-      const p = await (next?.a === at ? next.p : read(at)), end = at + p.b.byteLength
-      next = end < f.size ? { a: end, p: read(end) } : null; next?.p.catch(() => {})
-      const t0 = Date.now(), r = await piece(q, `/api/up/${s.id}?at=${at}&crc=${p.c}`, p.b, at)
-      if (Date.now() - t0 < 700) bite = Math.min(bite * 2, s.chunk); else if (Date.now() - t0 > 3000) bite = Math.max(bite / 2, SMALL)
-      wait = 500; at = q.sent = end
-      if (r.done) s = { ...s, ...r }
-    }
+    if (!s.done) { s = await pieces(q, s, () => (wait = 500)); if (q.state === 'stopped') return; if (!s) continue }
     q.state = 'done'; q.sent = f.size; q.saved = s.saved; if (Date.now() - (sent.at || 0) > 900) { sent.at = Date.now(); toss(); sent() } draw(); return
   } catch (e) {
     if (q.state === 'stopped') return
@@ -135,12 +191,12 @@ async function send(q) {
 }
 async function run() {
   if (running) return
-  running = true
+  running = true; screenOn(true)
   for (let q; (q = Q.find(q => q.state === 'wait'));) { q.state = 'send'; q.tries = 0; draw(); await send(q) }
-  running = false; draw()
+  running = false; screenOn(false); draw()
 }
-function stopOne(q) { q.state = 'stopped'; q.xhr?.abort(); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
-function stopAll() { for (const q of Q) if (/wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; q.xhr?.abort() } wake(); draw() }
+function stopOne(q) { q.state = 'stopped'; cut(q); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
+function stopAll() { for (const q of Q) if (/wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; cut(q) } wake(); draw() }
 const SAY = { wait: 'Waiting', done: 'Saved on the laptop', stopped: 'Cancelled', again: 'Connection lost. Trying again…' }
 let hist = []
 function speed() { // average of the last 3 seconds
@@ -195,7 +251,8 @@ $('#say').onsubmit = async e => {
   try { await J('/api/text', { text: t }); $('#text').value = ''; $('#said').className = 'sm dim'; $('#said').textContent = 'Sent to the laptop.' } catch (e) { $('#said').className = 'sm bad'; $('#said').textContent = e.code ? e.message : 'Not sent. Check the connection and try again.' }
   $('#sendText').disabled = false; setTimeout(() => ($('#said').textContent = ''), 4000)
 }
-if (token) join({ token }); else J('/api/ping').then(listen, e => (e.code ? askPin() : lost()))
+if (location.search === '?leave') gate('<h1>Now scan the code on the laptop</h1><p class="dim">Stay on this Wi-Fi. This window can close by itself.</p>')
+else if (token) join({ token }); else J('/api/ping').then(listen, e => (e.code ? askPin() : lost()))
 </script>
 </body>
 </html>

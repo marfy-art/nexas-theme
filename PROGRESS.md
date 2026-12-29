@@ -1,6 +1,6 @@
 # NEXUS: ki hoyeche, ki baki
 
-Last update: 29 December 2026
+Last update: 30 December 2026
 
 **Ek nojore:** desktop-er prototype ar phone file share kaj kore. Asol Windows app ekhono shuru hoy nai.
 
@@ -41,20 +41,30 @@ Eta asol, namuna na.
 - [x] Line katle phone theke laptop-er file jekhane chhilo shekhan theke chole
 - [x] Durbol line-e choto tukro kore pathay
 - [x] File ashar animation
+- [x] Ekshathe 3 line-e pathano, speed baranor jonno
+- [x] Phone theke file kothay save hobe seta choose kora
+- [x] Share app kholle shorashori NEXUS desktop khole
+- [x] Laptop-er nijer Wi-Fi (5 GHz): ekbar Allow dile share-er shathe nije on ar off hoy
+- [x] Ekta QR: phone laptop-e join kore, tarpor "Sign in to Wi-Fi" message chaple NEXUS khole
 - [x] Desktop prototype-er bhitore asol share
 
 ## Ja test hoyeche
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
-- [x] Share server-er 11 ta test
+- [x] Share server-er 15 ta test, Windows-e
+- [x] Windows-er browser-e prototype ar 629 MB file
 - [x] Asol phone diye connect
 
 ## Ja test hoy nai
 
 - [ ] Asol phone theke puro boro file pathano
 - [ ] Phone-er hotspot diye share
-- [ ] Windows-e kono kichu
+- [ ] Pathanor shomoy asol phone-er screen on thake kina
+- [ ] Asol phone-e 3 line-er speed, laptop-er nijer Wi-Fi diye
+- [ ] Asol phone-e page nije khola, ar oi choto window theke file bacha
+- [ ] Laptop-e kono internet ba router na thakle nijer Wi-Fi
+- [ ] Windows-e `start.bat` double-click kore
 
 ## Ja baki
 
@@ -77,7 +87,6 @@ Eta asol, namuna na.
 ### 3. File share
 
 - [ ] Puro folder pathano
-- [ ] Router chhara laptop-er nijer Wi-Fi diye share
 - [ ] File pathe encrypt kora. Ekhon shudhu bishwasto Wi-Fi-te use korun
 
 ### 4. Prototype
@@ -94,5 +103,5 @@ Eta asol, namuna na.
 ## Abar shuru korte
 
 1. `README.md` dekhe prototype chalan
-2. Kaj ache `feature/file-share` branch-e. `main`-e ekhono merge hoy nai
+2. Kaj ache `feature/share-speed-and-folder` branch-e. `main`-e ekhono merge hoy nai
 3. Share test: `node --test share/test.mjs`

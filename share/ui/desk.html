@@ -47,12 +47,13 @@ select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;bac
     <section id="drop"><button class="fold glass" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
     <section class="glass" id="outBox" hidden><h2>Ready for the phone</h2><ul id="outs"></ul></section>
     <section class="glass"><form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link to the phone" aria-label="Text to send"></textarea><button class="btn main">Send</button></form></section>
-    <section class="glass"><div class="row"><h2 class="grow">Activity</h2><button class="btn min" data-do="clear" id="clear">Clear</button><button class="btn min" data-do="folder">Open folder</button></div><p class="sm dim" id="none">Files from the phone are saved in Downloads, in the NEXUS folder.</p><ul id="items"></ul></section>
+    <section class="glass"><div class="row"><h2 class="grow">Activity</h2><button class="btn min" data-do="clear" id="clear">Clear</button><button class="btn min" data-do="folder">Open folder</button></div><div class="row"><p class="sm dim grow cut" id="where"></p><button class="btn min" data-do="pickdir">Change folder</button></div><p class="sm dim" id="none">Files from the phone show up here.</p><ul id="items"></ul></section>
   </div>
   <div id="r">
     <section class="glass"><div><h1>Share with phone</h1><p class="sm dim">Scan with the phone camera. No app, no internet.</p></div><div id="qr"></div>
       <div><p class="sm dim">Or open <b id="addr" style="user-select:text"></b> on the phone and type this PIN</p><p id="pin" class="num"></p></div>
       <label class="sm dim" id="ipBox">Network<select id="ip"></select></label>
+      <p class="sm dim" id="own" hidden></p>
       <p class="sm bad" id="noNet" hidden>This laptop is not on a network. Join the same Wi-Fi as the phone.</p></section>
     <section class="glass"><h2>Phones</h2><p class="sm dim" id="noDev">No phone connected yet.</p><ul id="devs"></ul><p class="sm dim">Use this on Wi-Fi you trust. Files are not encrypted on the way.</p><button class="btn" data-do="stop">Stop sharing</button><a class="btn" href="/desktop">Open NEXUS desktop</a></section>
   </div>
@@ -73,9 +74,11 @@ function show(v) {
   V = v
   $('#off').hidden = v.on; $('#l').hidden = $('#r').hidden = !v.on
   $('#offNote').textContent = v.note || 'No phone can reach this laptop now.'
+  $('#where').textContent = 'Saved in ' + v.folder; $('#where').title = v.folder
   isle(); arrive(v); if (!v.on) return
   if (shownQr !== v.qr) $('#qr').innerHTML = shownQr = v.qr
   $('#addr').textContent = `${v.ip}:${v.port}`; $('#pin').textContent = v.pin.replace(/(...)/, '$1 ')
+  const w0 = v.hotspot.state === 'on' && v.ip === v.hotspot.ip && !v.hotspot.joined; $('#own').hidden = !w0; if (w0) $('#own').textContent = `First join the laptop's Wi-Fi on the phone. Name: ${v.hotspot.ssid}  Password: ${v.hotspot.pass}`
   $('#noNet').hidden = !!v.ip; $('#pin').parentElement.hidden = !v.ip; $('#ipBox').hidden = v.ips.length < 2
   const k = JSON.stringify([v.ips, v.ip]); if (k !== shownIps) { shownIps = k; $('#ip').innerHTML = v.ips.map(a => `<option value="${a.ip}" ${a.ip === v.ip ? 'selected' : ''}>${esc(a.name)} · ${a.ip}</option>`).join('') }
   const w = v.devs.filter(d => d.status === 'wait'), a = $('#ask'), h = w.map(d => `<div class="row"><b class="code num">${d.code}</b><div class="grow"><h2>${esc(d.name)} wants to connect</h2><p class="sm dim">Allow it only if the phone shows ${d.code}.</p></div><button class="btn" data-do="deny" data-id="${d.id}">Deny</button><button class="btn main" data-do="allow" data-id="${d.id}">Allow</button></div>`).join('')
@@ -142,7 +145,7 @@ async function land() {
       return e
     }))
     fr.textContent = landed > 1 ? landed + ' files' : 'Got it'; fr.style.setProperty('--p', '100%')
-    $('#comeN').textContent = some.length > 1 ? `${some.length} files arrived` : some[0].name; $('#comeS').textContent = some.length > 1 ? some.map(i => i.name).join(', ') : `${size(some[0].size)} from ${some[0].dev}. Saved in Downloads, NEXUS.`
+    $('#comeN').textContent = some.length > 1 ? `${some.length} files arrived` : some[0].name; $('#comeS').textContent = some.length > 1 ? some.map(i => i.name).join(', ') : `${size(some[0].size)} from ${some[0].dev}. Saved in ${V.folder}.`
     $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
     if (!calm.matches && !document.hidden) {
       const mid = (some.length - 1) / 2
