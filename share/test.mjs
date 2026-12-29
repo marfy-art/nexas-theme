@@ -116,6 +116,18 @@ test('laptop to phone: full, resumed, removed', async () => {
   assert.equal((await fetch(P + u)).status, 401)
   await desk('unshare', { id: f.id }); assert.equal((await ph(u)).status, 404)
 })
+test('desktop page, and sending a received file back', async () => {
+  const page = await fetch(D + '/desktop'); assert.equal(page.status, 200); assert.match(await page.text(), /NEXUS desktop prototype/)
+  assert.equal((await fetch(P + '/desktop')).status, 401, 'phones cannot open the desktop')
+  await sendAll('back.png', big.subarray(0, 5000), 'b1')
+  const i = (await state()).items.at(-1); assert.equal(i.pic, true)
+  assert.equal((await fetch(D + '/api/pic?id=' + i.id)).headers.get('content-type'), 'image/png')
+  await desk('reshare', { id: i.id }); await desk('reshare', { id: i.id })
+  const out = (await state()).out; assert.equal(out.length, 1)
+  assert.equal((await (await ph('/f/' + out[0].id)).arrayBuffer()).byteLength, 5000)
+  await desk('unshare', { id: out[0].id }); assert.ok(fs.existsSync(path.join(DIR, 'back.png')), 'the real file is never deleted')
+  assert.equal((await desk('reshare', { id: 'nope' })).status, 404)
+})
 test('text both ways', async () => {
   await ph('/api/text', { method: 'POST', body: '{"text":"<b>hi</b>"}' }); assert.equal((await state()).items.at(-1).text, '<b>hi</b>')
   assert.equal((await desk('text', { text: 'link' })).status, 200)

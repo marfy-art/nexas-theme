@@ -105,6 +105,12 @@ async function page(res, f) {
   res.writeHead(200, { 'content-type': PAGES[f] + '; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" })
   res.end(data)
 }
+const DESKTOP = path.join(UI, '..', '..', 'index.html')
+async function desktop(res) { // the prototype, with real sharing inside
+  const data = await fsp.readFile(DESKTOP).catch(() => { throw new Bad(404, 'index.html is missing next to the share folder.') })
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" })
+  res.end(data)
+}
 function serve(handler) {
   const s = http.createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer')
@@ -308,6 +314,7 @@ async function desk(req, res, url) {
   const p = url.pathname, m = req.method
   if (m === 'GET') {
     if (p === '/') return page(res, 'desk.html')
+    if (p === '/desktop' || p === '/desktop/') return desktop(res)
     if (p === '/look.css' || p === '/common.js') return page(res, p.slice(1))
     if (p === '/api/events') return events(req, res, desks, deskView())
     if (p === '/api/pic') { // preview of a picture that just arrived
@@ -346,14 +353,22 @@ async function desk(req, res, url) {
       setTimeout(() => S.devs.delete(dev[0]), 60e3).unref()
     }
   } else if (p === '/api/text') { const t = String(b.text || '').slice(0, 1e5); if (!t.trim()) throw new Bad(400, 'Nothing to send.'); add({ dir: 'out', kind: 'text', text: t, dev: 'Phone', state: 'done' }) }
-  else if (p === '/api/unshare') { const o = S.out.find(o => o.id === b.id); if (o) { S.out = S.out.filter(x => x !== o); for (const i of S.items) if (i.tag?.endsWith(o.id) && i.state !== 'done') { i.state = 'stopped'; i.run?.destroy() } await fsp.rm(o.path, { force: true }) } }
+  else if (p === '/api/unshare') { const o = S.out.find(o => o.id === b.id); if (o) { S.out = S.out.filter(x => x !== o); for (const i of S.items) if (i.tag?.endsWith(o.id) && i.state !== 'done') { i.state = 'stopped'; i.run?.destroy() } if (!o.kept) await fsp.rm(o.path, { force: true }) } }
   else if (p === '/api/cancel') { const u = [...ups.values()].find(u => u.item?.id === b.id); if (u && !u.fin) { u.item.state = 'stopped'; stoppedJobs.add(u.job); await dropUpload(u) } }
   else if (p === '/api/clear') S.items = S.items.filter(i => i.state === 'active' || i.state === 'paused')
   else if (p === '/api/folder') openPath(INBOX)
+  else if (p === '/api/show' || p === '/api/reshare') { // a file that came from a phone
+    const i = S.items.find(i => i.id === b.id && i.saved), st = i && await fsp.stat(i.saved).catch(() => null)
+    if (p === '/api/show') st ? revealPath(i.saved) : openPath(INBOX)
+    else if (!st) throw new Bad(404, 'This file came in an earlier session. Pick it with Browse files.')
+    else if (!S.on) throw new Bad(409, 'Start sharing first.')
+    else if (!S.out.some(o => o.path === i.saved)) S.out.push({ id: id(9), name: i.name, size: st.size, path: i.saved, kept: true }) // kept: never delete the real file
+  }
   else throw new Bad(404, 'Not found.')
   push(); json(res, { ok: true })
 }
 const openPath = x => execFile(...(process.platform === 'darwin' ? ['open', [x]] : process.platform === 'win32' ? ['explorer.exe', [x]] : ['xdg-open', [x]]), () => {})
+const revealPath = x => process.platform === 'darwin' ? execFile('open', ['-R', x], () => {}) : process.platform === 'win32' ? execFile('explorer.exe', ['/select,' + x], () => {}) : openPath(path.dirname(x))
 
 /* ---------- start and stop ---------- */
 let turn = Promise.resolve()
@@ -392,7 +407,7 @@ const running = await fetch(`http://127.0.0.1:${DESK_PORT}/api/hello`, { signal:
 if (running?.app === 'nexus-share') { console.log('NEXUS share is already running.'); show(`http://127.0.0.1:${DESK_PORT}/`); setTimeout(() => process.exit(), 500) } else {
   await sweep(); await start()
   const at = `http://127.0.0.1:${await listen(serve(desk), DESK_PORT, '127.0.0.1')}/`
-  console.log(`NEXUS share is running.\n  Laptop page : ${at}\n  Files go to : ${INBOX}\n  Stop        : Ctrl+C`)
+  console.log(`NEXUS share is running.\n  Laptop page : ${at}\n  Desktop     : ${at}desktop\n  Files go to : ${INBOX}\n  Stop        : Ctrl+C`)
   show(at)
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { await stop(); process.exit() })
 }

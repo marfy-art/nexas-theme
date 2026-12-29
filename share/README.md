@@ -10,7 +10,7 @@ You need [Node.js](https://nodejs.org) 22 or newer. Nothing else to install.
 - **Mac:** double-click `start.command`
 - **Terminal:** `node share/server.mjs`
 
-The laptop page opens at `http://127.0.0.1:8791`.
+The laptop page opens at `http://127.0.0.1:8791`. The full NEXUS desktop, with the same sharing inside, is at `http://127.0.0.1:8791/desktop`.
 
 ## Use
 
