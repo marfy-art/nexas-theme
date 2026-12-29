@@ -23,7 +23,7 @@ Files from the phone go to `Downloads/NEXUS`. A file with the same name is never
 
 ## If the connection drops
 
-- **Phone to laptop:** keep the page open and it goes on from the last good piece (4 MB). If the page was closed, pick the same file again. Unfinished pieces are kept for 7 days
+- **Phone to laptop:** keep the page open and it goes on from the last good piece (128 KB to 4 MB, smaller on a weak line). If the page was closed, pick the same file again. Unfinished pieces are kept for 7 days
 - **Laptop to phone:** the phone's own download manager resumes it, if that browser supports it
 
 ## Safety
