@@ -18,6 +18,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.CookieManager;
@@ -150,13 +151,13 @@ final class Link {
 
   /* ----- phone to laptop ----- */
   final class Job {
-    final String id = UUID.randomUUID().toString().replace("-", ""); final Uri uri; String name; long size, time, sent; String state = "wait", why = "", saved = "", up = "";
+    final String id = UUID.randomUUID().toString().replace("-", ""); final Uri uri; final String dir; String name; long size, time, sent; String state = "wait", why = "", saved = "", up = "";
     private final Set<HttpURLConnection> lines = ConcurrentHashMap.newKeySet(); private File copy; private long told;
     // one round of sending
     private long next, done; private int chunk, lanes; private JSONArray have; private IOException bad; private JSONObject end; private final Map<Long, Integer> going = new ConcurrentHashMap<>();
-    Job(Uri u) { uri = u; }
+    Job(Uri u, String d) { uri = u; dir = d; }
     boolean live() { return state.equals("wait") || state.equals("send") || state.equals("again"); }
-    JSONObject json() { JSONObject o = new JSONObject(); try { o.put("id", id).put("name", name).put("size", size).put("sent", sent).put("state", state).put("why", why).put("saved", saved); } catch (org.json.JSONException ignored) { } return o; }
+    JSONObject json() { JSONObject o = new JSONObject(); try { o.put("id", id).put("name", name).put("dir", dir).put("size", size).put("sent", sent).put("state", state).put("why", why).put("saved", saved); } catch (org.json.JSONException ignored) { } return o; }
     void tell(boolean now) { long t = System.currentTimeMillis(); if (!now && t - told < 250) return; told = t; ui.post(() -> { if (watcher != null) watcher.file(this); if (now) Stay.update(app); }); }
     synchronized void stop(String s, String w) { state = s; why = w; for (HttpURLConnection c : lines) c.disconnect(); notifyAll(); tell(true); }
 
@@ -179,7 +180,7 @@ final class Link {
       try {
         while (live()) try {
           HttpURLConnection c = call("/api/up", "POST"); c.setDoOutput(true); lines.add(c); JSONObject s;
-          try { try (OutputStream o = c.getOutputStream()) { o.write(new JSONObject().put("name", name).put("size", size).put("mtime", time).put("job", id).toString().getBytes(StandardCharsets.UTF_8)); } s = answer(c); } finally { lines.remove(c); }
+          try { try (OutputStream o = c.getOutputStream()) { o.write(new JSONObject().put("name", name).put("dir", dir).put("size", size).put("mtime", time).put("job", id).toString().getBytes(StandardCharsets.UTF_8)); } s = answer(c); } finally { lines.remove(c); }
           up = s.optString("id"); if (!live()) { gone(); return; }
           state = "send";
           if (!s.optBoolean("done")) { long before = sent; s = pieces(s); if (sent > before) wait = 500; if (s == null) continue; }
@@ -234,17 +235,22 @@ final class Link {
   private volatile int bite = 1 << 20; // pieces shrink when the line keeps dropping and grow when it is fast
 
   /** Reading names can be slow, so this runs away from the screen. */
-  void send(List<Uri> uris) {
-    new Thread(() -> {
-      for (Uri u : uris) {
-        Job j = new Job(u); ContentResolver r = app.getContentResolver();
+  void send(List<Uri> uris) { new Thread(() -> { for (Uri u : uris) add(u, ""); }).start(); }
+  private void add(Uri u, String dir) {
+        Job j = new Job(u, dir); ContentResolver r = app.getContentResolver();
         try (Cursor c = r.query(u, null, null, null, null)) {
           if (c != null && c.moveToFirst()) { int n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME), s = c.getColumnIndex(OpenableColumns.SIZE), m = c.getColumnIndex("last_modified"); if (n >= 0) j.name = c.getString(n); if (s >= 0) j.size = c.getLong(s); if (m >= 0) j.time = c.getLong(m); }
         } catch (RuntimeException ignored) { }
         if (j.name == null) j.name = u.getLastPathSegment() == null ? "file" : u.getLastPathSegment();
         synchronized (jobs) { jobs.put(j.id, j); } j.tell(true); files.execute(j::run);
-      }
-    }).start();
+  }
+  /** Everything in a folder, with the folders inside it. */
+  void sendTree(Uri tree) { new Thread(() -> { try { walk(tree, DocumentsContract.getTreeDocumentId(tree), "", 0); } catch (RuntimeException ignored) { } }).start(); }
+  private void walk(Uri tree, String doc, String dir, int deep) {
+    if (deep > 11) return; ContentResolver r = app.getContentResolver(); List<String[]> in = new ArrayList<>();
+    if (deep == 0) { String n = "Folder"; try (Cursor c = r.query(DocumentsContract.buildDocumentUriUsingTree(tree, doc), new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) n = c.getString(0); } dir = n; }
+    try (Cursor c = r.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, doc), new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) { while (c != null && c.moveToNext()) in.add(new String[] {c.getString(0), c.getString(1), c.getString(2)}); }
+    for (String[] f : in) if (DocumentsContract.Document.MIME_TYPE_DIR.equals(f[1])) walk(tree, f[0], dir + "/" + f[2], deep + 1); else add(DocumentsContract.buildDocumentUriUsingTree(tree, f[0]), dir);
   }
   void cancel(String id) { Job j; synchronized (jobs) { j = jobs.get(id); } if (j != null && j.live()) { j.stop("stopped", ""); j.gone(); } }
   String list() { JSONArray a = new JSONArray(); synchronized (jobs) { for (Job j : jobs.values()) a.put(j.json()); } return a.toString(); }

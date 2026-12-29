@@ -9,10 +9,11 @@ import zlib from 'node:zlib'
 import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { cleanName, parseRange, pickAddresses } from './util.mjs'
+import { cleanDir, cleanName, parseRange, pickAddresses } from './util.mjs'
 import { wifiText } from './hotspot.mjs'
 import dns from 'node:dns/promises'
 import { isCheck, openPortal } from './portal.mjs'
+import { zip } from './ui/zip.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-test-'))
 const PICK = path.join(DIR, 'ছবি folder')
@@ -110,6 +111,19 @@ test('pieces over several lines, in any order', async () => {
   assert.equal((await piece(s.id, 5 * M, p(5, 6))).code, 409, 'a saved piece is not taken twice')
   const [a, b] = await Promise.all([piece(s.id, 0, p(0, 2)), piece(s.id, 2 * M, p(2, 4))])
   assert.ok(a.done || b.done); assert.ok(fs.readFileSync(path.join(DIR, 'lanes.bin')).equals(big))
+})
+test('whole folders', async () => {
+  assert.equal(cleanDir('../../Trip//day 1/..\\x'), 'file/file/Trip/day 1/file/x'); assert.equal(cleanDir('/C:/a'), 'C_/a'); assert.equal(cleanDir(undefined), '')
+  const put = async (dir, name, text, job) => { const b = Buffer.from(text), r = await ph('/api/up', { method: 'POST', body: JSON.stringify({ name, dir, size: b.length, mtime: 1, job }) }), s = await r.json(); return r.status === 200 && !s.done ? piece(s.id, 0, b) : { code: r.status, ...s } }
+  assert.equal((await put('ভ্রমণ/day 1', 'a.txt', 'one', 'd1')).saved, 'a.txt'); assert.equal((await put('ভ্রমণ/day 2', 'a.txt', 'two', 'd2')).saved, 'a.txt', 'same name in another folder'); assert.equal((await put('../../out', 'b.txt', 'three', 'd3')).code, 200)
+  const T = 'ভ্রমণ'.normalize('NFC'); assert.equal(fs.readFileSync(path.join(DIR, T, 'day 1', 'a.txt'), 'utf8'), 'one'); assert.equal(fs.readFileSync(path.join(DIR, T, 'day 2', 'a.txt'), 'utf8'), 'two')
+  assert.ok(fs.existsSync(path.join(DIR, 'file', 'file', 'out', 'b.txt')), 'never outside the chosen folder'); assert.equal((await state()).items.at(-1).name, 'file/file/out/b.txt')
+})
+test('a folder as one zip', async () => {
+  const f = (path, data) => ({ path, file: new File([data], 'x', { lastModified: Date.UTC(2026, 5, 1) }) }), z = Buffer.from(await (await zip([f('Trip/ছবি.txt', 'hello'), f('Trip/in/empty', ''), f('Trip/big.bin', big)])).arrayBuffer())
+  let p = z.length - 22, n = z.readUInt16LE(p + 10); p = z.readUInt32LE(p + 16); assert.equal(n, 3); const got = {}
+  for (; n--;) { assert.equal(z.readUInt32LE(p), 0x02014b50); const size = z.readUInt32LE(p + 24), l = z.readUInt16LE(p + 28), at = z.readUInt32LE(p + 42), b = at + 30 + z.readUInt16LE(at + 26) + z.readUInt16LE(at + 28), d = z.subarray(b, b + size); assert.equal(zlib.crc32(d), z.readUInt32LE(p + 16)); got[z.toString('utf8', p + 46, p + 46 + l)] = d; p += 46 + l + z.readUInt16LE(p + 30) }
+  assert.deepEqual(Object.keys(got), ['Trip/ছবি.txt', 'Trip/in/empty', 'Trip/big.bin']); assert.ok(got['Trip/big.bin'].equals(big))
 })
 test('empty file, huge file, cancel', async () => {
   assert.equal((await begin('empty.txt', 0, 'j3')).saved, 'empty.txt'); assert.equal(fs.statSync(path.join(DIR, 'empty.txt')).size, 0)

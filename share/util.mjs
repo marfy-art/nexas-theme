@@ -12,6 +12,9 @@ export function cleanName(raw) {
   return s || 'file'
 }
 
+// The folders a file lies in, each one made safe the same way. 'Trip/../day 1' becomes 'Trip/file/day 1'.
+export const cleanDir = raw => String(raw ?? '').split(/[\\/]/).filter(Boolean).slice(0, 12).map(cleanName).join('/')
+
 // Real Wi-Fi and cable addresses first. VPN and virtual machine networks are left out.
 export function pickAddresses(nets) {
   const out = []

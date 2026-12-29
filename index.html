@@ -390,7 +390,7 @@ kbd{font:600 12.5px Figtree,"Segoe UI",sans-serif;padding:3px 9px;border-radius:
   <div id="full" class="lay"></div>
 </div>
 <input id="fileWall" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" hidden>
-<input id="fileSend" type="file" multiple hidden>
+<input id="fileSend" type="file" multiple hidden><input id="treeSend" type="file" webkitdirectory hidden>
 
 <script>
 {
@@ -725,11 +725,11 @@ const jobHTML=j=>`<div class="job" data-j="${j.id}"><div class="row"><div class=
 const DRAW={
  share:()=>!LIVE?`<div class="stack" style="max-width:520px"><p>Sharing needs the NEXUS share app, because a web page alone cannot reach your phone.</p><ol class="steps"><li>Open the <b>share</b> folder of this project and double-click <b>start.bat</b> on Windows or <b>start.command</b> on Mac.</li><li>Open this desktop from the app. Sharing works there.</li></ol><a class="btn main" style="display:grid;place-items:center;text-decoration:none;justify-self:start" href="http://127.0.0.1:8791/desktop#share">Open the live desktop</a></div>`:!N?'<p class="dim">Connecting to NEXUS share.</p>':!N.on?`<div class="stack" style="justify-items:center;text-align:center;padding:26px 0"><h3>Sharing is off</h3><p class="dim sm">${esc(N.note||'No phone can reach this laptop now.')}</p><button class="btn main" data-do="shareon">Start sharing</button></div>`:`<div class="two"><div class="stack">
    <div class="gauge"><svg viewBox="0 0 320 166" aria-hidden="true"><defs><linearGradient id="gg"><stop style="stop-color:var(--c4)"/><stop offset=".5" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c3)"/></linearGradient></defs><path d="M40 152A120 120 0 0 1 280 152" fill="none" stroke="var(--hair)" stroke-width="24"/><path id="arc" d="M40 152A120 120 0 0 1 280 152" fill="none" stroke="url(#gg)" stroke-width="24" pathLength="100" stroke-dasharray="0 200"/><path d="M20 152A140 140 0 0 1 300 152" fill="none" stroke="var(--hair)" stroke-width="1.2"/><g id="ndl" style="transform-origin:160px 152px;transform:rotate(-90deg);transition:transform .3s"><path d="M160 74V34" stroke="var(--dotc)" stroke-width="3"/></g></svg><p><b class="num" id="spd">0</b> MB/s<br><span class="dim sm" id="qleft"></span></p></div>
-   <div id="drop"><div class="grow" style="min-width:170px"><h3>Drop files here</h3><p class="dim sm">${phone==='on'?'The phone can save them right away.':'They wait here until a phone connects.'}</p></div><button class="btn main" data-do="browse">Browse files</button></div>
+   <div id="drop"><div class="grow" style="min-width:170px"><h3>Drop files here</h3><p class="dim sm">${phone==='on'?'The phone can save them right away.':'They wait here until a phone connects.'}</p></div><button class="btn main" data-do="browse">Browse files</button><button class="btn" data-do="browsedir">Folder</button></div>
    <div class="job row"><div class="grow"><b>Save files from the phone in</b><br><span class="sm dim cut" style="display:block" title="${esc(N.folder)}">${esc(N.folder)}</span></div><button class="lnk" data-do="opendir">Open</button><button class="btn" data-do="pickdir">Change</button></div>
    ${N.hotspot?.can&&N.hotspot.allow!=null?`<button class="ro" role="switch" aria-checked="${N.hotspot.allow}" data-do="${N.hotspot.allow?'hotno':'hotyes'}"><span class="grow"><b>Laptop's own Wi‑Fi</b><br><span class="sm dim">${!N.hotspot.allow?'Off. Phones connect through the router':N.hotspot.state==='on'?'On. Turns off when sharing stops':N.hotspot.state==='starting'?'Turning on…':N.hotspot.state==='failed'?esc(N.hotspot.why):'Turns on with sharing'}</span></span><i class="tw"></i></button>`:''}
    <form id="tx" class="row"><input id="txt" type="text" maxlength="2000" autocomplete="off" aria-label="Text to send" placeholder="Send text or a link"><button class="btn">Send</button></form>
-   <div class="stack" id="jobs" style="gap:8px">${[...prep,...jobs].slice(0,30).map(jobHTML).join('')}</div></div>
+   <div class="stack" id="jobs" style="gap:8px">${[...packs,...prep,...jobs].slice(0,30).map(jobHTML).join('')}</div></div>
    <div class="stack">${N.devs.filter(d=>d.status==='wait').map(d=>`<div class="qr" role="alert" style="outline:2.5px solid var(--focus);outline-offset:3px"><b style="font-size:18px">${esc(d.name)} wants to connect</b><b class="num" style="font-size:58px;line-height:1">${d.code}</b><p class="dim sm">Allow it if the phone shows the same number.</p><div class="row" style="gap:8px"><button class="btn main" data-do="letin" data-v="${d.id}" style="min-height:54px;padding:0 34px;font-size:17px">Allow</button><button class="btn" data-do="off" data-v="${d.id}">Deny</button></div></div>`).join('')}${N.devs.some(d=>d.status==='wait')?'':phone==='on'?`<div class="phone"><div><i class="cam"></i><div class="row"><b class="grow">NEXUS</b><span class="sm">${N.devs.some(d=>d.status==='ok'&&d.online)?'Connected':'Out of reach'}</span></div><div class="feed">${[...N.out.map(o=>`<div class="box row" style="gap:6px"><div class="grow"><b class="cut" style="display:block">${esc(o.name)}</b><span class="num">${size(o.size)}</span></div><button class="lnk" data-do="unshare" data-v="${o.id}" aria-label="Remove ${esc(o.name)}">Remove</button></div>`),...texts.map(t=>`<div class="box" style="overflow-wrap:anywhere">${esc(t)}</div>`)].join('')||'<div class="box">Files from your laptop appear here.</div>'}</div></div></div>${N.devs.filter(d=>d.status==='ok').map(d=>`<div class="row"><span class="grow cut">${esc(d.name)}</span><button class="lnk" data-do="off" data-v="${d.id}">Disconnect</button></div>`).join('')}`
    :`${N.hotspot?.can&&N.hotspot.allow==null?`<div class="job stack" style="gap:10px"><b>Connect without a router?</b><p class="sm dim">NEXUS can turn on this laptop's own Wi‑Fi when sharing starts, and turn it off when sharing stops. It is usually faster. Phones that join it can also use this laptop's internet.</p><div class="row" style="gap:8px"><button class="btn main" data-do="hotyes">Allow</button><button class="btn" data-do="hotno">Not now</button></div></div>`:''}${N.hotspot?.state==='starting'?'<div class="qr"><b>Getting the code ready…</b><p class="dim sm">Turning on the laptop\'s own Wi‑Fi.</p></div>':wifiCode()?`<div class="qr"><div class="code">${N.hotspot.qr}</div><div><b>Scan with the phone camera</b><p class="dim sm">The phone joins this laptop, then shows a “Sign in to Wi‑Fi” message. Tap it and NEXUS opens.</p><p class="dim sm">Name <b style="user-select:text">${esc(N.hotspot.ssid)}</b><br>Password <b style="user-select:text">${esc(N.hotspot.pass)}</b></p></div></div>${routerIp()?`<button class="lnk" data-do="useip" data-v="${routerIp()}">Phone cannot join? Use the router</button>`:''}`
    :`<div class="qr"><div class="code">${N.qr||'<p class="dim sm">This laptop is not on a network. Join the same Wi-Fi as the phone.</p>'}</div>${N.ip?`<div><b>${onOwn()?'Phone joined. Now tap “Sign in to Wi‑Fi” on it':'Scan with the phone camera'}</b><p class="dim sm">${onOwn()?'Swipe down from the top of the phone to find the message. Not there? Turn off mobile data and scan this code, or open':'Or open'} <b style="user-select:text">${N.ip}:${N.port}</b><br>and type this PIN</p><b class="num pin">${N.pin.replace(/(...)/,'$1 ')}</b></div>`:''}</div>
@@ -763,7 +763,7 @@ const clockDraw=()=>{const d=new Date(),c=$('#cf'),g=S.clock==='dial';if(c.class
 
 /* ---------- transfers ---------- */
 const LIVE=/^\/desktop\/?$/.test(location.pathname)&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname); // opened by the NEXUS share app
-let N=null,lineUp=false,known=null,prep=[],sig='',pops=[];
+let N=null,lineUp=false,known=null,prep=[],packs=[],sig='',pops=[];
 const api=(p,b={})=>fetch('/api/'+p,{method:'POST',headers:{'x-nexus':'1'},body:JSON.stringify(b)}).then(async r=>{if(!r.ok)tell('share','That did not work',(await r.json().catch(()=>({}))).error||'Try again',false);return r.ok},()=>{tell('share','NEXUS share is not running','Start it again',false);return false});
 const typeOf=n=>{const e=(/\.([^.]+)$/.exec(n)?.[1]||'').toLowerCase();return/^(jpe?g|png|webp|gif|heic|bmp)$/.test(e)?'image':/^(mp4|mov|webm|mkv|avi|3gp)$/.test(e)?'video':/^(mp3|m4a|wav|ogg|flac|aac|opus)$/.test(e)?'audio':/^(xlsx?|csv)$/.test(e)?'sheet':'doc'};
 const ST={active:'run',paused:'pause',done:'done',stopped:'stop',failed:'fail'};
@@ -773,8 +773,13 @@ const onOwn=()=>N.hotspot?.state==='on'&&N.ip===N.hotspot.ip,routerIp=()=>N.ips.
 async function sendFiles(list){ // laptop to phone
   if(!LIVE||!N?.on){open('share');return}
   prep.push(...list.map(f=>({id:'p'+Math.random(),f,name:f.name,size:Math.max(1,f.size),done:0,st:'prep',out:true})));open('share');draw('share');if(adding)return;adding=true;
-  for(let q;q=prep[0];){await new Promise(r=>{const x=new XMLHttpRequest();x.open('POST','/api/out?name='+encodeURIComponent(q.name));x.setRequestHeader('x-nexus','1');x.upload.onprogress=e=>{q.done=e.loaded;meter()};x.onloadend=()=>{if(x.status!==200){let m;try{m=JSON.parse(x.responseText).error}catch{}tell('share','Could not add '+q.name,m||'Folders cannot be sent yet',false)}r()};x.send(q.f)});prep.shift();draw('share')}
+  for(let q;q=prep[0];){await new Promise(r=>{const x=new XMLHttpRequest();x.open('POST','/api/out?name='+encodeURIComponent(q.name));x.setRequestHeader('x-nexus','1');x.upload.onprogress=e=>{q.done=e.loaded;meter()};x.onloadend=()=>{if(x.status!==200){let m;try{m=JSON.parse(x.responseText).error}catch{}tell('share','Could not add '+q.name,m||'Try again',false)}r()};x.send(q.f)});prep.shift();draw('share')}
   adding=false}
+async function sendFolders(l){ // each folder goes to the phone as one .zip
+  if(!l.length)return;if(!LIVE||!N?.on){open('share');return}const{zip}=await import('/zip.js');
+  for(const d of l){if(!d.list.length){tell('share',d.name+' is empty','Nothing to send',false);continue}
+    const q={id:'p'+Math.random(),name:'Packing '+d.name,size:Math.max(1,d.list.reduce((a,x)=>a+x.file.size,0)),done:0,st:'prep',out:true,pack:true};packs.push(q);open('share');draw('share');
+    try{const b=await zip(d.list,n=>{q.done+=n;meter()});b.name=d.name+'.zip';sendFiles([b])}catch{tell('share',d.name+' could not be read','Try again',false)}packs=packs.filter(x=>x!==q);draw('share')}}
 function sync(v){ // the share app reports its state
   N=v;const files=v.items.filter(i=>i.kind==='file'),ok=v.devs.filter(d=>d.status==='ok'),wait=v.devs.find(d=>d.status==='wait'),was=phone;
   jobs=files.map(i=>({id:i.id,name:i.name,size:Math.max(1,i.size),done:i.size?i.live:1,st:ST[i.state],out:i.dir==='out',rate:i.speed,dev:i.dev})).reverse();
@@ -918,7 +923,7 @@ const DO={
  reset(){try{localStorage.removeItem('nexusProto5')}catch{}location.reload()},
  allow(){const d=ask?.dev;ask=null;isle();if(d)api('allow',{id:d})},deny(){const d=ask?.dev;ask=null;isle();if(d)api('deny',{id:d})},
  letin(v){ask=null;isle();api('allow',{id:v})},off(v){api('deny',{id:v})},shareon(){api('start')},shareoff(){api('stop')},pickdir(){api('pickdir')},hotyes(){api('hotspot',{allow:true})},hotno(){api('hotspot',{allow:false})},useip(v){api('ip',{ip:v})},opendir(){api('folder')},unshare(v){api('unshare',{id:v})},
- browse(){$('#fileSend').click()},drop(v){api('cancel',{id:v})},
+ browse(){$('#fileSend').click()},browsedir(){$('#treeSend').click()},drop(v){api('cancel',{id:v})},
  set(v){S.cur=+v;err='';save();draw('launch');folders()},
  newset(){S.sets.push({name:'New set',apps:['browser'],c:['#5ad1c8','#ff9a76'][S.sets.length%2]});S.cur=S.sets.length-1;save();draw('launch');folders();$('#sname').select()},
  delset(){S.sets.splice(S.cur,1);S.cur=0;save();draw('launch');folders()},
@@ -942,9 +947,10 @@ document.addEventListener('input',e=>{const t=e.target;
 document.addEventListener('change',e=>{if(e.target.id==='cust')setTimeout(()=>draw('look'),120);if(e.target.id==='r-size')DO.size(e.target.value)});
 $('#fileWall').onchange=e=>{useFile(e.target.files[0]);e.target.value=''};
 $('#fileSend').onchange=e=>{sendFiles([...e.target.files]);e.target.value=''};
+$('#treeSend').onchange=async e=>{const f=(await import('/zip.js')).chosen(e.target.files);e.target.value='';sendFolders(f)};
 addEventListener('dragover',e=>{e.preventDefault();$('#drop')?.classList.add('over')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#drop')?.classList.remove('over')});
-addEventListener('drop',e=>{e.preventDefault();$('#drop')?.classList.remove('over');const f=[...e.dataTransfer.files];if(!f.length)return;if(win('look'))useFile(f[0]);else sendFiles(f)});
+addEventListener('drop',e=>{e.preventDefault();$('#drop')?.classList.remove('over');const f=[...e.dataTransfer.files],all=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(Boolean);if(!f.length)return;if(win('look'))useFile(f[0]);else if(LIVE&&N?.on&&all.some(x=>x.isDirectory))import('/zip.js').then(z=>z.dropped(all)).then(r=>{if(r.files.length)sendFiles(r.files);sendFolders(r.folders)},()=>tell('share','That folder could not be read','Try again',false));else sendFiles(f)});
 addEventListener('resize',()=>{paint();isle();arrange();rail();if(over)overview(false);$$('.win').forEach(w=>{const a=area();if(w._snap)rect(w,half(w._snap));else{if(w.classList.contains('app')){w.style.width=Math.min(w.offsetWidth,a.w)+'px';w.style.height=Math.min(w.offsetHeight,a.h)+'px'}place(w,w.offsetLeft,w.offsetTop)}})});
 /* ================= v5: the whole desktop ================= */
 const gi=g=>`<span class="gi">${G[g]}</span>`;

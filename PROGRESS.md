@@ -62,7 +62,7 @@ Eta asol, namuna na.
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
-- [x] Share server-er 15 ta test, Windows-e
+- [x] Share server-er 17 ta test, Windows-e
 - [x] Windows-er browser-e prototype ar 629 MB file
 - [x] Asol phone diye connect
 
@@ -97,7 +97,7 @@ Eta asol, namuna na.
 
 ### 3. File share
 
-- [ ] Puro folder pathano
+- [x] Puro folder pathano: phone theke folder hishebe, laptop theke ekta .zip
 - [ ] File pathe encrypt kora. Ekhon shudhu bishwasto Wi-Fi-te use korun
 
 ### 4. Prototype

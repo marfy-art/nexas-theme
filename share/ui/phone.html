@@ -20,10 +20,11 @@ form.row{align-items:flex-end}
   <div id="home" hidden>
     <section>
       <button class="fold glass" id="pick"></button>
-      <input type="file" id="files" multiple hidden>
+      <input type="file" id="files" multiple hidden><input type="file" id="tree" webkitdirectory hidden>
+      <button class="btn" id="pickDir" style="width:100%;margin-top:10px" hidden>Send a whole folder</button>
     </section>
     <section class="glass" id="stuck" hidden style="display:grid;gap:12px"><h2>Did your files not open?</h2><p class="sm dim">This small window cannot open files on some phones. Press the button, then scan the code on the laptop once more.</p><button class="btn main" id="leave">Use my browser</button></section>
-    <section class="glass" id="upBox" hidden><h2>Sending to laptop</h2><ul id="ups"></ul><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
+    <section class="glass" id="upBox" hidden><div class="row"><h2 class="grow">Sending to laptop</h2><button class="btn min" id="stopAll" hidden>Cancel all</button></div><ul id="ups"></ul><p class="sm dim num" id="more" hidden></p><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
     <section class="glass"><h2>From the laptop</h2><p class="sm dim" id="none">Files shared on the laptop show up here.</p><ul id="outs"></ul></section>
     <section class="glass">
       <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
@@ -92,7 +93,7 @@ function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? 'Try 
 window.nexusSaved = g => { got[g.id] = g; if (me) show(me); $('#said').className = 'sm bad'; $('#said').textContent = g.error || '' }
 window.nexusFile = j => {
   let q = Q.find(q => q.id === j.id); if (!q) Q.push(q = { id: j.id, app: true, xhrs: new Set() })
-  const was = q.state; Object.assign(q, { f: { name: j.name, size: j.size }, sent: j.sent, state: j.state, why: j.why, saved: j.saved })
+  const was = q.state; Object.assign(q, { f: { name: j.name, size: j.size }, sent: j.sent, dir: j.dir, state: j.state, why: j.why, saved: j.saved })
   if (j.state === 'done' && was && was !== 'done') { toss(); sent() }
   draw()
 }
@@ -113,7 +114,11 @@ $('#leave').onclick = async () => {
   await fetch('/api/browser', { method: 'POST' }).catch(() => {})
   location.replace('/?leave') // loading a page makes the phone check again: the Wi-Fi now counts as working, so it stays connected
 }
-$('#files').onchange = e => { for (const f of e.target.files) Q.push({ id: rid(), f, sent: 0, state: 'wait', xhrs: new Set() }); e.target.value = ''; draw(); run() }
+const addFiles = e => { for (const f of e.target.files) Q.push({ id: rid(), f, dir: f.webkitRelativePath.split('/').slice(0, -1).join('/'), sent: 0, state: 'wait', xhrs: new Set() }); e.target.value = ''; draw(); run() }
+$('#files').onchange = $('#tree').onchange = addFiles
+$('#pickDir').hidden = app ? !app.pickFolder : tiny || !('webkitdirectory' in $('#tree'))
+$('#pickDir').onclick = () => (app ? app.pickFolder() : $('#tree').click())
+$('#stopAll').onclick = () => { for (const q of Q) if (/wait|send|again/.test(q.state)) stopOne(q) }
 const Q = []
 const SMALL = 128 << 10 // pieces shrink when the line keeps dropping and grow again when it is fast
 let bite = 1 << 20
@@ -191,7 +196,7 @@ async function send(q) {
   const f = q.f
   let wait = 500
   while (q.state !== 'stopped') try {
-    let s = await J('/api/up', { name: f.name, size: f.size, mtime: f.lastModified, job: q.id })
+    let s = await J('/api/up', { name: f.name, dir: q.dir, size: f.size, mtime: f.lastModified, job: q.id })
     if (q.state === 'stopped') { if (s.id) J('/api/up/' + s.id, null, 'DELETE').catch(() => {}); return }
     q.up = s.id; q.state = 'send'
     if (!s.done) { s = await pieces(q, s, () => (wait = 500)); if (q.state === 'stopped') return; if (!s) continue }
@@ -225,9 +230,11 @@ function draw() {
   const v = speed()
   $('#upBox').hidden = !Q.length
   $('#keep').hidden = !Q.some(q => /wait|send|again/.test(q.state))
-  list($('#ups'), Q.map(q => {
+  const live = Q.filter(q => /wait|send|again/.test(q.state)), few = Q.length <= 40 ? Q : [...Q.filter(q => !live.includes(q)).slice(-15), ...live.slice(0, 20)] // a folder can hold thousands of files
+  $('#stopAll').hidden = live.length < 2; $('#more').hidden = few === Q; $('#more').textContent = `${Q.length} files in all, ${Q.filter(q => q.state === 'done').length} saved`
+  list($('#ups'), few.map(q => {
     const on = /wait|send|again/.test(q.state)
-    return [q.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(q.saved || q.f.name)}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn min" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
+    return [q.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc((q.dir ? q.dir + '/' : '') + (q.saved || q.f.name))}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn min" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
       const s = e.querySelector('[data-s]'), t = q.state === 'send' ? `${size(q.sent)} of ${size(q.f.size)}${v > 1e4 ? ` · ${size(v)}/s · ${left((q.f.size - q.sent) / v)}` : ''}` : q.state === 'failed' ? q.why : `${SAY[q.state]}${q.state === 'done' ? ' · ' + size(q.f.size) : ''}`
       if (s.textContent !== t) s.textContent = t
       s.className = 'sm num ' + (q.state === 'failed' ? 'bad' : 'dim')

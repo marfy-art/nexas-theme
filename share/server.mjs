@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
-import { cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
+import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
 if (!zlib.crc32) { console.error('NEXUS share needs Node.js 20.15 or newer (22.2 or newer on version 22).'); process.exit(1) }
 
@@ -177,7 +177,7 @@ async function body(req, max = 256 << 10) {
   if (!o || typeof o !== 'object') throw new Bad(400, 'Bad request.')
   return o
 }
-const PAGES = { 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'common.js': 'text/javascript' }
+const PAGES = { 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'common.js': 'text/javascript', 'zip.js': 'text/javascript' }
 async function page(res, f) {
   const data = await fsp.readFile(path.join(UI, f))
   res.writeHead(200, { 'content-type': PAGES[f] + '; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" })
@@ -230,10 +230,12 @@ async function room(need) {
   const free = f.bavail * f.bsize - SPARE - held
   if (need > free) throw new Bad(507, `The laptop does not have enough free space for this file.`)
 }
-async function finalPath(name) {
+async function finalPath(name, dir = '') {
+  const to = path.join(INBOX, dir)
+  if (dir) await fsp.mkdir(to, { recursive: true }).catch(e => { throw ['EEXIST', 'ENOTDIR'].includes(e.code) ? new Bad(400, 'A file on the laptop has the same name as this folder.') : e })
   const e = path.extname(name), b = name.slice(0, name.length - e.length)
   for (let i = 0; ; i++) {
-    const p = path.join(INBOX, i ? `${b} (${i})${e}` : name)
+    const p = path.join(to, i ? `${b} (${i})${e}` : name)
     try { await (await fsp.open(p, 'wx')).close(); return p } catch (x) { if (x.code !== 'EEXIST') throw x } // reserve it, never overwrite
   }
 }
@@ -259,12 +261,12 @@ async function dropUpload(u, files = true) {
   if (files) await Promise.all([partFile(u.key), metaFile(u.key)].map(f => fsp.rm(f, { force: true })))
 }
 async function openUpload(d, b) {
-  const name = cleanName(b.name), size = b.size
+  const name = cleanName(b.name), dir = cleanDir(b.dir), size = b.size
   if (!Number.isSafeInteger(size) || size < 0) throw new Bad(400, 'Bad file size.')
   const job = d.id + ':' + String(b.job).slice(0, 60)
   if (doneJobs.has(job)) return { done: true, saved: doneJobs.get(job) }
   if (stoppedJobs.has(job)) throw new Bad(410, 'This transfer was stopped on the laptop.')
-  const key = crypto.createHash('sha256').update(JSON.stringify([d.client, String(b.name), size, b.mtime])).digest('hex').slice(0, 40)
+  const key = crypto.createHash('sha256').update(JSON.stringify([d.client, String(b.name), size, b.mtime, ...(dir ? [dir] : [])])).digest('hex').slice(0, 40)
   let u = ups.get(key)
   if (u?.gone) throw new Bad(409, 'Busy, try again.')
   if (u?.item && u.job !== job) { u.item.state = 'paused'; u.item = null }
@@ -272,12 +274,12 @@ async function openUpload(d, b) {
     let offset = 0
     try { const m = JSON.parse(await fsp.readFile(metaFile(key), 'utf8')); if (m.size === size && (await fsp.stat(partFile(key))).size >= m.offset) offset = m.offset } catch {}
     u = ups.get(key)
-    if (!u) { u = { key, name, size, offset, have: [], reqs: new Set(), saving: Promise.resolve() }; ups.set(key, u) }
+    if (!u) { u = { key, name, dir, size, offset, have: [], reqs: new Set(), saving: Promise.resolve() }; ups.set(key, u) }
   }
   if (!u.item) {
     try { await room(size - u.offset) } catch (e) { if (!u.fh) ups.delete(key); throw e }
     u.job = job; u.dev = d.id
-    u.item = S.items.find(i => i.job === job) || add({ dir: 'in', kind: 'file', name, size, dev: d.name, job })
+    u.item = S.items.find(i => i.job === job) || add({ dir: 'in', kind: 'file', name: dir ? dir + '/' + name : name, size, dev: d.name, job })
     u.item.last = u.item.live = liveOf(u)
   }
   u.item.state = 'active'
@@ -292,13 +294,13 @@ const liveOf = u => u.offset + u.have.reduce((n, [a, b]) => n + b - a, 0) + [...
 const finish = u => (u.fin ??= (async () => {
   await u.saving
   await u.fh.sync(); await u.fh.close(); u.fh = null
-  const p = await finalPath(u.name)
+  const p = await finalPath(u.name, u.dir)
   await fsp.rename(partFile(u.key), p); await fsp.chmod(p, 0o644).catch(() => {})
   await fsp.rm(metaFile(u.key), { force: true })
   ups.delete(u.key)
   const saved = path.basename(p)
   doneJobs.set(u.job, saved)
-  Object.assign(u.item, { state: 'done', saved: p, live: u.size, name: saved, speed: 0 }); push()
+  Object.assign(u.item, { state: 'done', saved: p, live: u.size, name: u.dir ? u.dir + '/' + saved : saved, speed: 0 }); push()
   return saved
 })())
 async function writeChunk(req, d, key, q) {
@@ -429,7 +431,7 @@ async function desk(req, res, url) {
     if (p === '/') { res.writeHead(302, { location: '/desktop#share' }); return res.end() }
     if (p === '/simple') return page(res, 'desk.html')
     if (p === '/desktop' || p === '/desktop/') return desktop(res)
-    if (p === '/look.css' || p === '/common.js') return page(res, p.slice(1))
+    if (p === '/look.css' || p === '/common.js' || p === '/zip.js') return page(res, p.slice(1))
     if (p === '/api/events') return events(req, res, desks, deskView())
     if (p === '/api/pic') { // preview of a picture that just arrived
       const i = S.items.find(i => i.id === url.searchParams.get('id') && i.saved && PIC.test(i.name)), f = i && await fsp.readFile(i.saved).catch(() => null)

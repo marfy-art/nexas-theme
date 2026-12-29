@@ -44,7 +44,7 @@ select{width:100%;min-height:42px;padding:0 14px;border:0;border-radius:21px;bac
   <div id="l">
     <section id="ask" class="glass" role="alert" hidden></section>
     <section id="come" aria-hidden="true"><div><div class="glass"><div id="scene"><div id="ph"></div><div id="fd"><div id="fr" class="num"></div></div></div><div id="comeT"><h2 class="cut" id="comeN"></h2><p class="sm dim num" id="comeS"></p></div></div></div></section>
-    <section id="drop"><button class="fold glass" id="pick"></button><input type="file" id="files" multiple hidden><p class="sm bad" id="err" role="alert"></p></section>
+    <section id="drop"><button class="fold glass" id="pick"></button><input type="file" id="files" multiple hidden><input type="file" id="tree" webkitdirectory hidden><button class="btn min" id="pickDir" style="margin-top:10px">Send a whole folder</button><p class="sm bad" id="err" role="alert"></p></section>
     <section class="glass" id="outBox" hidden><h2>Ready for the phone</h2><ul id="outs"></ul></section>
     <section class="glass"><form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Send text or a link to the phone" aria-label="Text to send"></textarea><button class="btn main">Send</button></form></section>
     <section class="glass"><div class="row"><h2 class="grow">Activity</h2><button class="btn min" data-do="clear" id="clear">Clear</button><button class="btn min" data-do="folder">Open folder</button></div><div class="row"><p class="sm dim grow cut" id="where"></p><button class="btn min" data-do="pickdir">Change folder</button></div><p class="sm dim" id="none">Files from the phone show up here.</p><ul id="items"></ul></section>
@@ -181,14 +181,20 @@ async function addFiles(fs) {
   Q.push(...fs.map(f => ({ id: 'q' + Math.random(), f, p: 0 }))); show(V); if (busy) return
   busy = true
   for (let q; (q = Q[0]);) {
-    await new Promise(r => { const x = new XMLHttpRequest(); x.open('POST', '/api/out?name=' + encodeURIComponent(q.f.name)); x.setRequestHeader('x-nexus', '1'); x.upload.onprogress = e => { q.p = e.loaded / e.total; show(V) }; x.onloadend = () => { if (x.status !== 200) { let m; try { m = JSON.parse(x.responseText).error } catch {} fail(`${q.f.name}: ${m || 'could not be added. Folders cannot be sent yet.'}`) } r() }; x.send(q.f) })
+    await new Promise(r => { const x = new XMLHttpRequest(); x.open('POST', '/api/out?name=' + encodeURIComponent(q.f.name)); x.setRequestHeader('x-nexus', '1'); x.upload.onprogress = e => { q.p = e.loaded / e.total; show(V) }; x.onloadend = () => { if (x.status !== 200) { let m; try { m = JSON.parse(x.responseText).error } catch {} fail(`${q.f.name}: ${m || 'could not be added.'}`) } r() }; x.send(q.f) })
     Q.shift(); show(V)
   }
   busy = false
 }
+async function addFolders(folders) { // each folder goes as one .zip
+  const { zip } = await import('/zip.js')
+  for (const d of folders) { if (!d.list.length) { fail(`${d.name} is empty.`); continue } fail(`Packing ${d.name}…`); try { const b = await zip(d.list); $('#err').textContent = ''; addFiles([Object.assign(b, { name: d.name + '.zip' })]) } catch { fail(`${d.name} could not be read.`) } }
+}
+$('#pickDir').onclick = () => $('#tree').click()
+$('#tree').onchange = async e => { const { chosen } = await import('/zip.js'), f = chosen(e.target.files); e.target.value = ''; addFolders(f) }
 let depth = 0
 addEventListener('dragenter', e => { e.preventDefault(); depth++; $('#pick').classList.add('over') }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#pick').classList.remove('over') } })
-addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#pick').classList.remove('over'); if (V?.on && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]) })
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#pick').classList.remove('over'); if (!V?.on) return; const all = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), plain = [...e.dataTransfer.files]; if (all.some(x => x.isDirectory)) import('/zip.js').then(z => z.dropped(all)).then(r => { if (r.files.length) addFiles(r.files); addFolders(r.folders) }, () => fail('That folder could not be read.')); else if (plain.length) addFiles(plain) })
 </script>
 </body>
 </html>

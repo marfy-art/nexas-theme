@@ -109,6 +109,7 @@ public class Main extends Activity implements Link.Watcher {
   /* ----- the NEXUS page ----- */
   private final class Bridge { // only the laptop's own page is ever loaded in here
     @JavascriptInterface public void pick() { runOnUiThread(Main.this::pickFiles); }
+    @JavascriptInterface public void pickFolder() { runOnUiThread(() -> { try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4); } catch (android.content.ActivityNotFoundException ignored) { } }); }
     @JavascriptInterface public void cancel(String id) { link.cancel(id); }
     @JavascriptInterface public String list() { return link.list(); }
     @JavascriptInterface public void save(String id, String name) { link.save(id, name); }
@@ -137,7 +138,9 @@ public class Main extends Activity implements Link.Watcher {
     try { startActivityForResult(i, 3); } catch (android.content.ActivityNotFoundException e) { startActivityForResult(i.setAction(Intent.ACTION_GET_CONTENT), 3); }
   }
   @Override protected void onActivityResult(int code, int ok, Intent d) {
-    if (code != 3 || ok != RESULT_OK || d == null) return;
+    if (ok != RESULT_OK || d == null) return;
+    if (code == 4 && d.getData() != null) { try { getContentResolver().takePersistableUriPermission(d.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) { } link.sendTree(d.getData()); return; }
+    if (code != 3) return;
     List<Uri> l = new ArrayList<>(); if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) l.add(d.getClipData().getItemAt(i).getUri()); else if (d.getData() != null) l.add(d.getData());
     // Kept after this window is closed, so a big file can go on
     for (Uri u : l) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) { }

@@ -54,3 +54,7 @@ Files from the phone go to `Downloads/NEXUS`. Press **Change** in the Share wind
 ## Phone app
 
 The web page needs one scan and one tap. The Android app needs only the scan and goes on with the screen off. See [android/README.md](../android/README.md).
+
+## Whole folders
+
+From the phone, **Send a whole folder** keeps the folders inside it. From the laptop, a dropped folder arrives on the phone as one .zip.
