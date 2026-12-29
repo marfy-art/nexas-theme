@@ -22,6 +22,7 @@ The Share window, the island and the Files app now work with a real phone. Recei
 
 - **Island:** music, open apps, notifications, transfers and quick controls in one bar you can drag
 - **Apps and search:** all apps, files and settings, plus quick sums. Press `/` to open it
+- **Arrange:** drag any card, desktop file or bar to where you want it. Drag on empty space to select several and move them together. Right-click to hide something, or to bring it back
 - **Windows:** move, resize, snap, minimise and see all open windows
 - **One click open:** folders that open a set of apps together
 - **Share with phone:** real transfers in both directions, when opened from the share app
