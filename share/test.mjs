@@ -215,6 +215,12 @@ test('the real desktop: listed without paths, opened only from the list', async 
   assert.equal((await desk('launch', { place: 'files' })).status, 200); for (const place of ['cmd.exe', 'constructor']) assert.equal((await desk('launch', { place })).status, 404, place)
   assert.equal((await fetch(P + '/api/desktop')).status, 401, 'phones cannot')
 })
+test('Windows controls: only known ones, only from the laptop page', async () => {
+  assert.equal((await fetch(D + '/api/pc')).status, 200); assert.equal((await fetch(P + '/api/pc')).status, 401, 'phones cannot')
+  for (const b of [{ do: 'vol', v: 40 }, { do: 'play' }, { do: 'show', v: '123' }]) assert.equal((await desk('pc', b)).status, 200, b.do)
+  for (const b of [{ do: 'vol', v: '4\nlock\t' }, { do: 'vol', v: -1 }, { do: 'format' }, { do: 'constructor' }, { do: 'wifi', v: 'x' }, {}]) assert.equal((await desk('pc', b)).status, 404, JSON.stringify(b))
+  assert.equal((await fetch(D + '/api/pc', { method: 'POST', body: '{"do":"lock"}' })).status, 403, 'other websites cannot')
+})
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)
   await desk('start'); assert.equal((await fetch(P + '/')).status, 200); assert.equal((await ph('/api/ping', { method: 'POST' })).status, 401)

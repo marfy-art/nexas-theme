@@ -23,6 +23,8 @@ static class Nexus {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
   [STAThread] static void Main(string[] args) {
+    if (args.Length > 1 && args[0] == "--guard") { Bar.Guard(int.Parse(args[1]), Once); return; }
+    if (args.Length > 0 && args[0] == "--restore") { Bar.Guard(0, Once); return; }
     bool first; using (new Mutex(true, Once, out first)) using (var call = new EventWaitHandle(false, EventResetMode.AutoReset, Once + "-show")) {
       if (!first) { call.Set(); return; } // already running: that one shows the theme
       SetProcessDPIAware(); Application.EnableVisualStyles();
@@ -38,10 +40,10 @@ static class Nexus {
     }
   }
   static ContextMenuStrip Menu() {
-    var m = new ContextMenuStrip(); var on = new ToolStripMenuItem("NEXUS theme on the desktop"); on.Click += (s, e) => { if (theme == null) Show(); else Off(); }; m.Items.Add(on); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
+    var m = new ContextMenuStrip(); var on = new ToolStripMenuItem("NEXUS theme on the desktop"); on.Click += (s, e) => { if (theme == null) Show(); else Off(); }; m.Items.Add(on); var bar = new ToolStripMenuItem("Hide the Windows taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (!Bar.Wanted) Bar.Restore(); else if (theme != null) Bar.Hide(); }; m.Items.Add(bar); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
     var auto = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
     auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("NEXUS", false); };
-    m.Opening += (s, e) => { on.Checked = theme != null; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
+    m.Opening += (s, e) => { on.Checked = theme != null; bar.Checked = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
     m.Items.Add(auto); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Quit", null, (s, e) => Quit()); return m;
   }
   static bool Start(string app) {
@@ -60,9 +62,9 @@ static class Nexus {
     string edge = Theme.Edge(); if (edge == null) { Window(); return; } // the theme is drawn by Edge
     shown = DateTime.Now; theme = new Theme(edge, Desk + "desktop#theme", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Once));
     theme.Lost += () => { bool soon = (DateTime.Now - shown).TotalSeconds < 60; Off(); if (!soon) Show(); else tray.ShowBalloonTip(8000, "The NEXUS theme closed", "Click the NEXUS icon to put it back.", ToolTipIcon.Info); };
-    theme.Show();
+    theme.Show(); Bar.Hide();
   }
-  static void Off() { var t = theme; theme = null; if (t != null) t.End(); }
+  static void Off() { var t = theme; theme = null; if (t != null) t.End(); Bar.Restore(); }
   static void Window() { string edge = Theme.Edge(), url = Desk + "desktop#share"; if (edge == null) Process.Start(url); else Process.Start(edge, "--app=" + url + " --window-size=1280,820"); }
   // Asks the share app to end by itself, so the laptop's own Wi-Fi is switched off and set back first
   static void Quit() {

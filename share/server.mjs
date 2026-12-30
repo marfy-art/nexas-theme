@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
 import { apps, canApps, desktopItems, openApp, openItem, openPlace, openSite } from './apps.mjs'
+import { pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
@@ -442,6 +443,7 @@ async function desk(req, res, url) {
     }
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
+    if (p === '/api/pc') return json(res, pc())
     if (p === '/api/hello') return json(res, { app: 'nexus-share' })
     throw new Bad(404, 'Not found.')
   }
@@ -460,6 +462,11 @@ async function desk(req, res, url) {
   }
   const b = await body(req), dev = [...S.devs.entries()].find(([, d]) => d.id === b.id)
   if (p === '/api/launch') { if (!(b.site ? openSite(b.site) : b.place ? openPlace(b.place) : b.item ? await openItem(b.item) : await openApp(b.id))) throw new Bad(404, b.site ? 'That is not a web address.' : b.item ? 'This is no longer on the desktop.' : 'This app is no longer on the laptop.'); return json(res, { ok: true }) }
+  if (p === '/api/pc') {
+    if (b.do === 'wifi' && String(b.v) === '0' && S.on) throw new Bad(409, 'Phone sharing uses the Wi-Fi. Stop sharing first.')
+    if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
+    return json(res, { ok: true })
+  }
   if (p === '/api/quit') { json(res, { ok: true }); await stop(); await hotTurn; process.exit() }
   if (p === '/api/start') { S.note = ''; await start() }
   else if (p === '/api/stop') await stop()

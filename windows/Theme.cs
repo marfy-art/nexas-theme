@@ -30,7 +30,10 @@ class Theme : Form {
   [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr j, int c, IntPtr p, int n);
   [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
 
-  readonly Process edge; readonly Timer look = new Timer { Interval = 60 }; readonly Stopwatch since = Stopwatch.StartNew(); IntPtr page; int settle;
+  [DllImport("kernel32.dll")] static extern bool IsProcessInJob(IntPtr p, IntPtr j, out bool yes);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+
+  Process edge; readonly string name; readonly Timer look = new Timer { Interval = 60 }; readonly Stopwatch since = Stopwatch.StartNew(); IntPtr page; int settle;
   public event Action Lost; bool closing;
 
   public static string Edge() {
@@ -38,7 +41,7 @@ class Theme : Form {
     return null;
   }
   public Theme(string edgePath, string url, string profile) {
-    Text = "NEXUS theme"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); Bounds = Screen.PrimaryScreen.WorkingArea;
+    Text = "NEXUS theme"; name = Path.GetFileNameWithoutExtension(edgePath); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); Bounds = Area();
     // Its own profile: the theme never mixes with, or hangs, the user's own Edge windows
     edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
     EndWithUs(edge); look.Tick += (s, e) => Tick(); look.Start();
@@ -50,16 +53,18 @@ class Theme : Form {
     if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
     base.WndProc(ref m);
   }
+  // Two lines are left free at the bottom of a full screen: Windows would take the theme for a full-screen game and keep the taskbar away
+  static Rectangle Area() { var s = Screen.PrimaryScreen; var a = s.WorkingArea; if (a == s.Bounds) a.Height -= 2; return a; }
   void Tick() {
     if (closing) return;
     if (page == IntPtr.Zero) {
-      if (edge.HasExited || since.ElapsedMilliseconds > 25000) { Gone(); return; }
-      EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == edge.Id && IsWindowVisible(h) && Class(h) == "Chrome_WidgetWin_1") { page = h; return false; } return true; }, IntPtr.Zero);
+      if (since.ElapsedMilliseconds > 40000) { Gone(); return; }
+      EnumWindows((h, l) => { if (Ours(h)) { page = h; return false; } return true; }, IntPtr.Zero);
       if (page == IntPtr.Zero) return;
       SetLong(page, -16, (IntPtr)((GetLong(page, -16).ToInt64() & ~0x80CF0000L) | 0x40000000L)); SetParent(page, Handle); Fit(); return;
     }
     if (!IsWindow(page) || edge.HasExited) { Gone(); return; }
-    if (Bounds != Screen.PrimaryScreen.WorkingArea) { Bounds = Screen.PrimaryScreen.WorkingArea; settle = 0; }
+    if (Bounds != Area()) { Bounds = Area(); settle = 0; look.Interval = 60; }
     if (settle < 40) { settle++; Fit(); } else look.Interval = 1000;
   }
   // Edge draws its own title bar inside the window. The page is measured and moved up, so that bar is outside the screen.
@@ -69,6 +74,18 @@ class Theme : Form {
     int a = 0, b = 0, c = 0, d = 0; if (found && i.R > i.L) { a = i.L - o.L; b = i.T - o.T; c = o.R - i.R; d = o.B - i.B; }
     if (o.R - o.L == Width + a + c && o.B - o.T == Height + b + d && o.L == Left - a && o.T == Top - b) return;
     SetWindowPos(page, IntPtr.Zero, -a, -b, Width + a + c, Height + b + d, NOZORDER | NOACTIVATE | FRAMECHANGED | SHOWWINDOW);
+  }
+  // Edge often starts itself a second time, so the window can belong to another process than the one started here:
+  // any process of our job counts, and so does an Edge window with our page that waits off the screen.
+  bool Ours(IntPtr h) {
+    if (!IsWindowVisible(h) || Class(h) != "Chrome_WidgetWin_1") return false;
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    try {
+      var p = Process.GetProcessById((int)pid); if (p.ProcessName != name) return false;
+      bool yes = false; if (job != IntPtr.Zero) IsProcessInJob(p.Handle, job, out yes);
+      if (!yes) { RECT o; GetWindowRect(h, out o); var t = new StringBuilder(120); GetWindowText(h, t, 120); yes = o.L < -20000 && o.R - o.L > 400 && t.ToString().StartsWith("NEXUS desktop"); }
+      if (yes) { edge = p; EndWithUs(p); } return yes;
+    } catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException || e is System.ComponentModel.Win32Exception) return false; throw; }
   }
   static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
   void Gone() { closing = true; look.Stop(); if (Lost != null) Lost(); }
