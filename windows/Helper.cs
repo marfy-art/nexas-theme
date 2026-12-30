@@ -57,7 +57,7 @@ static class Helper {
       Try(() => { foreach (var r in radios) if (r.Kind == RadioKind.WiFi) s["wifi"] = r.State == RadioState.On; else if (r.Kind == RadioKind.Bluetooth) s["bt"] = r.State == RadioState.On; });
       Try(() => { var c = media.GetCurrentSession(); if (c == null) return; var i = Get(c.TryGetMediaPropertiesAsync(), 800); if (string.IsNullOrEmpty(i.Title)) return; var t = c.GetTimelineProperties(); bool on = c.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var at = t.Position; if (on && t.LastUpdatedTime.Year > 2000) at += DateTimeOffset.Now - t.LastUpdatedTime; s["song"] = new { title = i.Title, artist = i.Artist ?? "", on = on, at = Math.Max(0, (int)Math.Min(at.TotalSeconds, t.EndTime.TotalSeconds)), len = (int)t.EndTime.TotalSeconds }; });
-      if (turn % 2 == 0) Try(() => notes = Notes.Read()); if (notes != null) s["notes"] = notes; s["wins"] = Open(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
+      Try(() => notes = Notes.Read()); if (notes != null) s["notes"] = notes; s["wins"] = Open(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
     } finally { Monitor.Exit(gate); }
   }
   static IVolume Vol() { IDevice d; ((IDeviceEnum)new DeviceEnum()).GetDefault(0, 1, out d); var id = typeof(IVolume).GUID; object o; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }

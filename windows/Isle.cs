@@ -16,23 +16,31 @@ using Microsoft.Win32;
 class Isle : Form {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, int f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
   class Note { public string id, aumid, app, title, text; }
 
   /* ---------- the same on every screen ---------- */
   static readonly List<Isle> all = new List<Isle>(); static System.Threading.Timer read; static HashSet<string> seen; static int count, busy; static Note note; static DateTime until;
   public static bool Always { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\NEXUS")) return k != null && k.GetValue("IslandOnTop") != null; } set { using (var k = Registry.CurrentUser.CreateSubKey(@"Software\NEXUS")) if (value) k.SetValue("IslandOnTop", 1); else k.DeleteValue("IslandOnTop", false); always = value; } }
-  static bool always;
-  public static void Open(IEnumerable<Screen> screens, Func<string, Theme> theme) {
-    if (all.Count > 0) return; always = Always; seen = null; note = null; foreach (var s in screens) { var i = new Isle(s, theme); all.Add(i); i.Show(); }
-    read = new System.Threading.Timer(_ => Read(), null, 1500, 1200);
+  static bool always, popups; static long heard; static System.Windows.Forms.Timer sweep;
+  public static bool Popups { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\NEXUS")) return k != null && k.GetValue("WindowsPopups") != null; } set { using (var k = Registry.CurrentUser.CreateSubKey(@"Software\NEXUS")) if (value) k.SetValue("WindowsPopups", 1); else k.DeleteValue("WindowsPopups", false); popups = value; } }
+  // Windows' own popup in the corner is moved off the screen, because the island shows the same message. Only while messages really arrive here.
+  // No Windows setting is changed: Windows puts every new popup back in its corner by itself.
+  static void Sweep() {
+    if (popups || Environment.TickCount - Interlocked.Read(ref heard) > 8000) return;
+    for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", "New notification")) != IntPtr.Zero; ) { Wins.RECT r; if (Wins.GetWindowRect(h, out r) && r.L > -20000 && r.R > r.L) SetWindowPos(h, IntPtr.Zero, -30000, r.T, 0, 0, 0x15); }
   }
-  public static void CloseAll() { if (read != null) read.Dispose(); read = null; foreach (var i in all) { i.move.Dispose(); i.Dispose(); } all.Clear(); }
+  public static void Open(IEnumerable<Screen> screens, Func<string, Theme> theme) {
+    if (all.Count > 0) return; always = Always; popups = Popups; heard = Environment.TickCount - 60000; seen = null; note = null; foreach (var s in screens) { var i = new Isle(s, theme); all.Add(i); i.Show(); }
+    read = new System.Threading.Timer(_ => Read(), null, 1500, 700); sweep = new System.Windows.Forms.Timer { Interval = 15 }; sweep.Tick += (a, b) => Sweep(); sweep.Start();
+  }
+  public static void CloseAll() { if (read != null) read.Dispose(); read = null; if (sweep != null) sweep.Dispose(); sweep = null; foreach (var i in all) { i.move.Dispose(); i.Dispose(); } all.Clear(); }
   static void Read() {
     if (Interlocked.Exchange(ref busy, 1) == 1) return;
     try {
       object o; var d = new JavaScriptSerializer().DeserializeObject(Nexus.Get("api/pc")) as Dictionary<string, object>; if (d == null || !d.TryGetValue("notes", out o) || !(o is IEnumerable)) return;
       var l = ((IEnumerable)o).OfType<Dictionary<string, object>>().Select(n => new Note { id = S(n, "id"), aumid = S(n, "aumid"), app = S(n, "app"), title = S(n, "title"), text = S(n, "text") }).ToList();
-      var fresh = seen == null ? null : l.FirstOrDefault(n => !seen.Contains(n.id)); seen = new HashSet<string>(l.Select(n => n.id)); count = l.Count; if (fresh != null) { note = fresh; until = DateTime.Now.AddSeconds(6); }
+      Interlocked.Exchange(ref heard, Environment.TickCount); var fresh = seen == null ? null : l.FirstOrDefault(n => !seen.Contains(n.id)); seen = new HashSet<string>(l.Select(n => n.id)); count = l.Count; if (fresh != null) { note = fresh; until = DateTime.Now.AddSeconds(6); }
     } catch (System.Net.WebException) { } catch (ArgumentException) { } catch (InvalidOperationException) { } finally { busy = 0; }
   }
   static string S(Dictionary<string, object> d, string k) { object o; return d.TryGetValue(k, out o) && o != null ? o.ToString() : ""; }
