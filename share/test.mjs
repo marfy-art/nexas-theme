@@ -218,6 +218,8 @@ test('the real desktop: listed without paths, opened only from the list', async 
 test('Windows controls: only known ones, only from the laptop page', async () => {
   assert.equal((await fetch(D + '/api/pc')).status, 200); assert.equal((await fetch(P + '/api/pc')).status, 401, 'phones cannot')
   for (const b of [{ do: 'vol', v: 40 }, { do: 'play' }, { do: 'show', v: '123' }]) assert.equal((await desk('pc', b)).status, 200, b.do)
+  assert.equal((await (await fetch(D + '/api/nets')).json()).nets[0].ssid, 'Test net'); assert.equal((await fetch(P + '/api/nets')).status, 401); assert.equal((await fetch(D + '/api/thumb?id=../x')).status, 404)
+  assert.equal((await desk('pc', { do: 'join', v: 'Test net', pass: 'long enough' })).status, 200); for (const b of [{ v: 'Test net', pass: 'short' }, { v: 'a\tb' }, { v: 'x'.repeat(33) }, {}]) assert.equal((await desk('pc', { do: 'join', ...b })).status, 400, JSON.stringify(b))
   for (const b of [{ do: 'vol', v: '4\nlock\t' }, { do: 'vol', v: -1 }, { do: 'format' }, { do: 'constructor' }, { do: 'wifi', v: 'x' }, {}]) assert.equal((await desk('pc', b)).status, 404, JSON.stringify(b))
   assert.equal((await fetch(D + '/api/pc', { method: 'POST', body: '{"do":"lock"}' })).status, 403, 'other websites cannot')
 })

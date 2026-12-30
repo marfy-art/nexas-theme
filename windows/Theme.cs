@@ -1,6 +1,7 @@
 // Puts the NEXUS page where the Windows desktop is: over the wallpaper and icons, under every window, above the taskbar's edge.
 // Nothing in Windows is changed, so when NEXUS ends, even by a crash, the normal desktop is simply there again.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -40,7 +41,12 @@ class Theme : Form {
     foreach (var d in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }) { string e = Path.Combine(Environment.GetFolderPath(d), @"Microsoft\Edge\Application\msedge.exe"); if (File.Exists(e)) return e; }
     return null;
   }
-  public Theme(string edgePath, string url, string profile) {
+  static readonly HashSet<IntPtr> taken = new HashSet<IntPtr>(); readonly string device;
+  public bool Ready { get { return page != IntPtr.Zero; } }
+  // The page puts its colour in its title: "NEXUS desktop #46545f"
+  public Color Tint { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); int i = t.ToString().IndexOf('#'), c; return i > 0 && t.Length >= i + 7 && int.TryParse(t.ToString(i + 1, 6), System.Globalization.NumberStyles.HexNumber, null, out c) ? Color.FromArgb(255, Color.FromArgb(c)) : global::Dock.Tint; } }
+  public Theme(string edgePath, string url, string profile, Screen on) {
+    device = on.DeviceName;
     Text = "NEXUS theme"; name = Path.GetFileNameWithoutExtension(edgePath); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); Bounds = Area();
     // Its own profile: the theme never mixes with, or hangs, the user's own Edge windows
     edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
@@ -53,13 +59,13 @@ class Theme : Form {
     if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
     base.WndProc(ref m);
   }
-  // Two lines are left free at the bottom of a full screen: Windows would take the theme for a full-screen game and keep the taskbar away
-  static Rectangle Area() { var s = Screen.PrimaryScreen; var a = s.WorkingArea; if (a == s.Bounds) a.Height -= 2; return a; }
+  // One line is left free at the bottom of a full screen: Windows would take the theme for a full-screen game and hold back messages
+  Rectangle Area() { var s = Array.Find(Screen.AllScreens, x => x.DeviceName == device) ?? Screen.PrimaryScreen; var a = s.WorkingArea; if (a == s.Bounds) a.Height -= 1; return a; }
   void Tick() {
     if (closing) return;
     if (page == IntPtr.Zero) {
       if (since.ElapsedMilliseconds > 40000) { Gone(); return; }
-      EnumWindows((h, l) => { if (Ours(h)) { page = h; return false; } return true; }, IntPtr.Zero);
+      EnumWindows((h, l) => { if (!taken.Contains(h) && Ours(h)) { page = h; taken.Add(h); return false; } return true; }, IntPtr.Zero);
       if (page == IntPtr.Zero) return;
       SetLong(page, -16, (IntPtr)((GetLong(page, -16).ToInt64() & ~0x80CF0000L) | 0x40000000L)); SetParent(page, Handle); Fit(); return;
     }
@@ -88,11 +94,12 @@ class Theme : Form {
     } catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException || e is System.ComponentModel.Win32Exception) return false; throw; }
   }
   static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
-  void Gone() { closing = true; look.Stop(); if (Lost != null) Lost(); }
+  void Gone() { taken.Remove(page); closing = true; look.Stop(); if (Lost != null) Lost(); }
   // Closes politely first, so the look the user picked is saved
-  public void End() {
-    closing = true; look.Stop(); Hide();
-    try { if (!edge.HasExited) { if (page != IntPtr.Zero) PostMessage(page, 0x10, IntPtr.Zero, IntPtr.Zero); if (!edge.WaitForExit(4000)) edge.Kill(); } } catch (InvalidOperationException) { }
+  // All of them are asked first, then waited for: they are windows of one Edge
+  public static void EndAll(List<Theme> l) { foreach (var t in l) { t.closing = true; t.look.Stop(); t.Hide(); taken.Remove(t.page); if (t.page != IntPtr.Zero) PostMessage(t.page, 0x10, IntPtr.Zero, IntPtr.Zero); } foreach (var t in l) t.End(); }
+  void End() {
+    try { if (!edge.HasExited) { if (!edge.WaitForExit(4000)) edge.Kill(); } } catch (InvalidOperationException) { }
     Dispose();
   }
   // Windows closes everything in the job when NEXUS.exe ends, however it ends

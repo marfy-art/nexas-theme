@@ -14,8 +14,8 @@ import { Transform } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
-import { apps, canApps, desktopItems, openApp, openItem, openPlace, openSite } from './apps.mjs'
-import { pc, pcDo } from './pc.mjs'
+import { apps, canApps, desktopItems, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
+import { join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
@@ -444,6 +444,11 @@ async function desk(req, res, url) {
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
     if (p === '/api/pc') return json(res, pc())
+    if (p === '/api/nets') return json(res, { nets: await nets() })
+    if (p === '/api/thumb') {
+      const f = await picture(url.searchParams.get('id')); if (!f) throw new Bad(404, 'No picture.')
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=604800' }); return res.end(f)
+    }
     if (p === '/api/hello') return json(res, { app: 'nexus-share' })
     throw new Bad(404, 'Not found.')
   }
@@ -463,7 +468,8 @@ async function desk(req, res, url) {
   const b = await body(req), dev = [...S.devs.entries()].find(([, d]) => d.id === b.id)
   if (p === '/api/launch') { if (!(b.site ? openSite(b.site) : b.place ? openPlace(b.place) : b.item ? await openItem(b.item) : await openApp(b.id))) throw new Bad(404, b.site ? 'That is not a web address.' : b.item ? 'This is no longer on the desktop.' : 'This app is no longer on the laptop.'); return json(res, { ok: true }) }
   if (p === '/api/pc') {
-    if (b.do === 'wifi' && String(b.v) === '0' && S.on) throw new Bad(409, 'Phone sharing uses the Wi-Fi. Stop sharing first.')
+    if ((b.do === 'join' || b.do === 'wifi' && String(b.v) === '0') && [...S.devs.values()].some(d => d.status === 'ok' && online(d))) throw new Bad(409, 'A phone is connected through this Wi-Fi. Disconnect it first.')
+    if (b.do === 'join') { const r = await join(b.v, b.pass); if (r !== 'ok') throw new Bad(r === 'bad' ? 400 : 409, r === 'bad' ? 'A Wi-Fi password has 8 to 63 characters.' : r === 'password' ? 'That password did not work.' : 'Could not connect to this Wi-Fi.'); return json(res, { ok: true }) }
     if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
     return json(res, { ok: true })
   }

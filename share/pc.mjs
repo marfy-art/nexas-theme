@@ -5,20 +5,35 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const FAKE = process.env.NEXUS_APPS === 'fake', EXE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'windows', 'NEXUS-helper.exe')
+const FAKE = process.env.NEXUS_APPS === 'fake', EXE = process.env.NEXUS_HELPER || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'windows', 'NEXUS-helper.exe')
 const NUM = /^\d{1,19}$/, OK = { vol: NUM, bri: NUM, seek: NUM, show: NUM, close: NUM, wifi: /^[01]$/, bt: /^[01]$/, play: /^$/, next: /^$/, prev: /^$/, lock: /^$/ }
 export const done = [] // for the tests
+const asks = new Map(); let nr = 0
 let run = null, state = {}, asked = 0, failed = 0
 function start() {
   asked = Date.now()
   if (run || FAKE || process.platform !== 'win32' || !existsSync(EXE) || Date.now() - failed < 10e3) return
   const p = run = spawn(EXE, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); let rest = ''
-  p.stdout.setEncoding('utf8').on('data', d => { const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { state = JSON.parse(x) } catch {} })
+  p.stdout.setEncoding('utf8').on('data', d => { const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const j = JSON.parse(x); if (j.re) { asks.get(j.re)?.(j.a); asks.delete(j.re) } else state = j } catch {} })
   p.stdin.on('error', () => {})
   const end = () => { if (run === p) { run = null; state = {}; failed = Date.now() } }
   p.on('error', end).on('exit', end)
 }
 setInterval(() => { if (run && Date.now() - asked > 30e3) { const p = run; run = null; state = {}; p.stdin.end() } }, 10e3).unref()
+const b64 = s => Buffer.from(String(s)).toString('base64')
+function ask(what, args, ms) {
+  start(); if (!run) return Promise.resolve(null)
+  return new Promise(ok => { const n = String(++nr); asks.set(n, ok); setTimeout(() => { if (asks.delete(n)) ok(null) }, ms); run.stdin.write(what + '\t' + args.map(b64).join(',') + '\t' + n + '\n') })
+}
+// The Wi-Fi networks around: [{ ssid, bars, lock, known, on }]
+export const nets = async () => FAKE ? [{ ssid: 'Test net', bars: 80, lock: true, known: false, on: false }] : await ask('nets', [], 12e3) || []
+// The password goes to Windows only. It is not kept or written anywhere here.
+export async function join(ssid, pass = '') {
+  if (typeof ssid !== 'string' || typeof pass !== 'string' || !ssid || Buffer.byteLength(ssid) > 32 || /[\0-\x1f]/.test(ssid + pass) || (pass && (pass.length < 8 || pass.length > 63))) return 'bad'
+  if (FAKE) { done.push(['join', ssid]); return 'ok' }
+  return await ask('join', [ssid, pass], 25e3) || 'fail'
+}
+export const thumb = (file, out) => FAKE ? Promise.resolve(false) : ask('thumb', [file, out], 15e3)
 export function pc() { start(); return state }
 export function pcDo(what, v = '') {
   v = String(v); if (!Object.hasOwn(OK, what) || !OK[what].test(v)) return false

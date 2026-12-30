@@ -94,11 +94,14 @@ Eta asol, namuna na.
 - [x] Asol One click open: laptop-er asol app ar website khole
 - [x] Theme asol desktop-er jaygay boshe (main screen), asol desktop file ar app shoho. Bondho ba crash hole Windows-er desktop ferot ashe
 - [x] Island-er volume, brightness, Wi-Fi, Bluetooth, gaan ar lock asol
-- [x] Khola app-gulo niche dekhay, click korle shamne ashe
-- [x] Windows taskbar nije lukay, mouse niche nile ashe. Off, crash ba current gele age-r moto ferot jay
-- [ ] Duita screen-e ekshathe theme
+- [x] NEXUS-er nijer taskbar, majhkhane: pin kora ar khola app. Windows-er taskbar puro lukano; off, crash ba current gele ferot ashe
+- [x] Shob screen-e ekshathe theme ar taskbar
+- [x] Desktop-er chobi, video, PSD-r preview
+- [x] Island-e shudhu Controls; gaan ar Wi-Fi list sekhanei
+- [x] Nijer chobi ba video wallpaper reload-er poreo thake
+- [x] Search theke Claude ba ChatGPT-ke proshno (nijer account, API key lage na)
 - [ ] Onno app-er notification island-e
-- [ ] Installer ar update
+- [x] Installer, update ar uninstall (`node windows/setup.mjs`)
 - [ ] Ekadhik monitor, 125% ar 150% scaling
 - [ ] Prothombar kholar setup
 - [ ] Installer, update, ar uninstall korle shob ager moto

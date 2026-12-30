@@ -17,7 +17,7 @@ static class Nexus {
   const string Desk = "http://127.0.0.1:8791/", Once = "NEXUS-theme",
 #endif
     RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-  static NotifyIcon tray; static Process server; static bool leaving; static Theme theme; static DateTime shown; static string root, last = "";
+  static NotifyIcon tray; static Process server; static bool leaving; static readonly System.Collections.Generic.List<Theme> themes = new System.Collections.Generic.List<Theme>(); static bool on; static string screens; static DateTime shown; static string root, last = "";
   [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -36,18 +36,19 @@ static class Nexus {
       tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Show(); };
       var ui = new Control(); ui.CreateControl(); var h = ui.Handle; ThreadPool.RegisterWaitForSingleObject(call, (o, t) => ui.BeginInvoke((Action)Show), null, -1, false);
       if (Array.IndexOf(args, "--quiet") < 0) Show();
+      var see = new System.Windows.Forms.Timer { Interval = 2500 }; see.Tick += (s, e) => Watch(); see.Start();
       Application.Run(); tray.Visible = false;
     }
   }
   static ContextMenuStrip Menu() {
-    var m = new ContextMenuStrip(); var on = new ToolStripMenuItem("NEXUS theme on the desktop"); on.Click += (s, e) => { if (theme == null) Show(); else Off(); }; m.Items.Add(on); var bar = new ToolStripMenuItem("Hide the Windows taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (!Bar.Wanted) Bar.Restore(); else if (theme != null) Bar.Hide(); }; m.Items.Add(bar); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
+    var m = new ContextMenuStrip(); var show = new ToolStripMenuItem("NEXUS theme on the desktop"); show.Click += (s, e) => { if (!on) Show(); else Off(); }; m.Items.Add(show); var bar = new ToolStripMenuItem("Use the NEXUS taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (on) { Off(); Show(); } }; m.Items.Add(bar); var peek = new ToolStripMenuItem("Show the Windows taskbar for 15 seconds"); peek.Click += (s, e) => Bar.Peek(); m.Items.Add(peek); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
     var auto = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
     auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("NEXUS", false); };
-    m.Opening += (s, e) => { on.Checked = theme != null; bar.Checked = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
+    m.Opening += (s, e) => { show.Checked = on; peek.Enabled = on && Bar.Wanted; bar.Checked = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
     m.Items.Add(auto); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Quit", null, (s, e) => Quit()); return m;
   }
   static bool Start(string app) {
-    var p = new ProcessStartInfo("node.exe", "\"" + app + "\" --no-open") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(app) };
+    var p = new ProcessStartInfo(File.Exists(Path.Combine(root, "node.exe")) ? Path.Combine(root, "node.exe") : "node.exe", "\"" + app + "\" --no-open") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(app) };
     try { server = Process.Start(p); } catch (System.ComponentModel.Win32Exception) { Say("NEXUS needs Node.js. Install it from nodejs.org, then open NEXUS again."); return false; }
     server.EnableRaisingEvents = true; server.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) last = e.Data; }; server.BeginErrorReadLine();
     server.Exited += (s, e) => { if (!leaving && tray != null) tray.ShowBalloonTip(8000, "NEXUS stopped", "Quit NEXUS here and open it again.", ToolTipIcon.Warning); };
@@ -57,14 +58,23 @@ static class Nexus {
   static HttpWebRequest Ask(string p, int ms) { var r = (HttpWebRequest)WebRequest.Create(Desk + p); r.Timeout = ms; r.Proxy = null; return r; }
   static bool Hello() { try { using (var a = Ask("api/hello", 900).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd().Contains("nexus-share"); } catch (WebException) { return false; } }
   static void Post(string what, int ms) { try { var r = Ask("api/" + what, ms); r.Method = "POST"; r.Headers["x-nexus"] = "1"; var b = new byte[] { 123, 125 }; r.ContentLength = 2; using (var s = r.GetRequestStream()) s.Write(b, 0, 2); r.GetResponse().Close(); } catch (WebException) { } }
+  static string Screens() { return string.Join("|", Array.ConvertAll(Screen.AllScreens, s => s.DeviceName + s.Bounds)); }
   static void Show() {
-    if (theme != null) return;
-    string edge = Theme.Edge(); if (edge == null) { Window(); return; } // the theme is drawn by Edge
-    shown = DateTime.Now; theme = new Theme(edge, Desk + "desktop#theme", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Once));
-    theme.Lost += () => { bool soon = (DateTime.Now - shown).TotalSeconds < 60; Off(); if (!soon) Show(); else tray.ShowBalloonTip(8000, "The NEXUS theme closed", "Click the NEXUS icon to put it back.", ToolTipIcon.Info); };
-    theme.Show(); Bar.Hide();
+    if (on) return;
+    if (Theme.Edge() == null) { Window(); return; } // the theme is drawn by Edge
+    on = true; shown = DateTime.Now; screens = Screens(); var l = new System.Collections.Generic.List<Screen>(Screen.AllScreens); l.Sort((a, b) => b.Primary.CompareTo(a.Primary)); Next(l, 0);
+    Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Open(l); }
   }
-  static void Off() { var t = theme; theme = null; if (t != null) t.End(); Bar.Restore(); }
+  // One screen after the other: the first one starts Edge, the others are more windows of it
+  static void Next(System.Collections.Generic.List<Screen> l, int i) {
+    if (i >= l.Count) return;
+    var t = new Theme(Theme.Edge(), Desk + "desktop?" + (i + 1) + "#theme", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Once), l[i]); themes.Add(t);
+    t.Lost += () => { bool soon = (DateTime.Now - shown).TotalSeconds < 60; Off(); if (!soon) Show(); else tray.ShowBalloonTip(8000, "The NEXUS theme closed", "Click the NEXUS icon to put it back.", ToolTipIcon.Info); };
+    t.Show(); var w = new System.Windows.Forms.Timer { Interval = 200 }; w.Tick += (s, e) => { if (t.IsDisposed || !themes.Contains(t)) w.Dispose(); else if (t.Ready) { w.Dispose(); Next(l, i + 1); } }; w.Start();
+  }
+  // A monitor was plugged in or out
+  static void Watch() { if (on && screens != Screens()) { Off(); Show(); } }
+  static void Off() { on = false; Dock.CloseAll(); var l = new System.Collections.Generic.List<Theme>(themes); themes.Clear(); Theme.EndAll(l); Bar.Restore(); }
   static void Window() { string edge = Theme.Edge(), url = Desk + "desktop#share"; if (edge == null) Process.Start(url); else Process.Start(edge, "--app=" + url + " --window-size=1280,820"); }
   // Asks the share app to end by itself, so the laptop's own Wi-Fi is switched off and set back first
   static void Quit() {
