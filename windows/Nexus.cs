@@ -48,7 +48,7 @@ static class Nexus {
     m.Items.Add(auto); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Quit", null, (s, e) => Quit()); return m;
   }
   static bool Start(string app) {
-    var p = new ProcessStartInfo(File.Exists(Path.Combine(root, "node.exe")) ? Path.Combine(root, "node.exe") : "node.exe", "\"" + app + "\" --no-open") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(app) };
+    var p = new ProcessStartInfo(File.Exists(Path.Combine(root, "node.exe")) ? Path.Combine(root, "node.exe") : "node.exe", "\"" + app + "\" --no-open --wait") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(app) };
     try { server = Process.Start(p); } catch (System.ComponentModel.Win32Exception) { Say("NEXUS needs Node.js. Install it from nodejs.org, then open NEXUS again."); return false; }
     server.EnableRaisingEvents = true; server.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) last = e.Data; }; server.BeginErrorReadLine();
     server.Exited += (s, e) => { if (!leaving && tray != null) tray.ShowBalloonTip(8000, "NEXUS stopped", "Quit NEXUS here and open it again.", ToolTipIcon.Warning); };

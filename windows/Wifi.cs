@@ -36,8 +36,8 @@ static class Wifi {
       return r;
     } finally { WlanFreeMemory(l); }
   }
-  public static object List() {
-    return With((h, g) => { WlanScan(h, ref g, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(1500);
+  public static object List(bool scan) {
+    return With((h, g) => { if (scan) { WlanScan(h, ref g, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(1500); } // a scan makes Bluetooth stutter on laptops where both share one chip, so only when the list is opened
       return (object)Read(h, g).GroupBy(n => n.ssid).Select(s => new { ssid = s.Key, bars = s.Max(n => n.bars), @lock = s.First().locked, known = s.Any(n => (n.flags & 2) != 0), on = s.Any(n => (n.flags & 1) != 0) }).OrderByDescending(n => n.on).ThenByDescending(n => n.bars).ToList(); });
   }
   public static string Join(string ssid, string pass) {

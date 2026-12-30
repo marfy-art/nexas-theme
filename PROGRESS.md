@@ -100,7 +100,9 @@ Eta asol, namuna na.
 - [x] Island-e shudhu Controls; gaan ar Wi-Fi list sekhanei
 - [x] Nijer chobi ba video wallpaper reload-er poreo thake
 - [x] Search theke Claude ba ChatGPT-ke proshno (nijer account, API key lage na)
-- [ ] Onno app-er notification island-e
+- [x] Onno app-er notification island-e
+- [x] Desktop file hide, ar right-click-e cut, copy, paste, rename, delete, properties, shathe Windows-er nijer menu
+- [x] Hotspot shudhu Share khulle on hoy, karon eta Bluetooth slow kore
 - [x] Installer, update ar uninstall (`node windows/setup.mjs`)
 - [ ] Ekadhik monitor, 125% ar 150% scaling
 - [ ] Prothombar kholar setup

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { thumb } from './pc.mjs'
+import { fileDo, thumb } from './pc.mjs'
 
 const FAKE = process.env.NEXUS_APPS === 'fake' // for the tests: nothing is really opened
 export const opened = []
@@ -23,7 +23,7 @@ export function apps() {
 const run = x => { if (FAKE) opened.push(x); else execFile('explorer.exe', [x], { windowsHide: true }, () => {}) }
 export async function openApp(id) { const a = (await apps()).find(a => a.id === id); if (!a) return false; run('shell:AppsFolder\\' + a.id); return true }
 // The few Windows places the theme has buttons for
-const PLACES = { files: 'shell:MyComputerFolder', settings: 'ms-settings:', desktop: 'shell:Desktop', wifi: 'ms-settings:network-wifi', bt: 'ms-settings:bluetooth', shot: 'ms-screenclip:' }
+const PLACES = { files: 'shell:MyComputerFolder', settings: 'ms-settings:', desktop: 'shell:Desktop', wifi: 'ms-settings:network-wifi', bt: 'ms-settings:bluetooth', shot: 'ms-screenclip:', display: 'ms-settings:display', personal: 'ms-settings:personalization' }
 export function openPlace(p) { if (!Object.hasOwn(PLACES, p)) return false; run(PLACES[p]); return true }
 // What is really on the Windows desktop (own and shared). Phones never see this.
 const ps = (cmd, env) => new Promise(done => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 20e3, env: { ...process.env, ...env } }, (_, out) => done(String(out || ''))))
@@ -43,6 +43,25 @@ export async function openItem(id) {
   const f = (await desktopItems()).find(f => f.id === id); if (!f) return false
   if (FAKE) opened.push(f.file); else ps('Invoke-Item -LiteralPath $env:NEXUS_ITEM', { NEXUS_ITEM: f.file }) // the path is never part of the command
   return true
+}
+// The right-click menu. Files are named by their id from the list, never by a path. Answers with an error text, or nothing when it worked.
+const MANY = ['cut', 'copy', 'path', 'delete'], ONE = ['props', 'openwith', 'where', 'menu'], BAD = /[\\/:*?"<>|\0-\x1f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
+export async function desktopDo(what, ids = [], name = '') {
+  const all = await desktopItems(), f = Array.isArray(ids) ? ids.map(id => all.find(f => f.id === id)) : [undefined]
+  if (f.some(x => !x)) return 'This is no longer on the desktop.'
+  if (what === 'paste' || (what === 'menu' && !f.length)) return await fileDo(what, []) ? '' : 'There is no copied file to paste.'
+  if (what === 'newdir') {
+    for (let i = 1; i < 200; i++) try { await fsp.mkdir(path.join(dirs[0], i > 1 ? `New folder (${i})` : 'New folder')); return '' } catch (e) { if (e.code !== 'EEXIST') return 'Windows did not allow a new folder here.' }
+    return 'There are too many new folders.'
+  }
+  if (what === 'rename' && f.length === 1) {
+    name = String(name).trim(); if (!name || name.length > 200 || BAD.test(name)) return 'Windows does not allow this name.'
+    const ext = /\.(lnk|url)$/i.exec(f[0].file)?.[0] || '', to = path.join(path.dirname(f[0].file), name + ext); if (to === f[0].file) return ''
+    if (to.toLowerCase() !== f[0].file.toLowerCase() && await fsp.stat(to).catch(() => 0)) return 'There is already something with this name.'
+    try { await fsp.rename(f[0].file, to); return '' } catch { return 'Windows did not allow this. The file may be open, or it belongs to all users.' }
+  }
+  if (!(MANY.includes(what) && f.length || ONE.includes(what) && f.length === 1)) return 'Windows did not take that.'
+  return await fileDo(what, f.map(x => x.file)) ? '' : what === 'delete' ? 'Not deleted. The file may be open, or it belongs to all users.' : 'Windows did not take that.'
 }
 // A small picture of a desktop file, made by Windows itself and kept in the temp folder
 const THUMBS = path.join(tmpdir(), 'nexus-thumbs')

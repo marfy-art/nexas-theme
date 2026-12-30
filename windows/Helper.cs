@@ -25,7 +25,7 @@ static class Helper {
   [DllImport("user32.dll")] static extern bool LockWorkStation();
 
   static readonly object gate = new object(); static readonly JavaScriptSerializer json = new JavaScriptSerializer(); static readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
-  static string last = ""; static int bri = -1, turn; static IReadOnlyList<Radio> radios; static GlobalSystemMediaTransportControlsSessionManager media;
+  static string last = ""; static int bri = -1, turn; static List<object> notes; static IReadOnlyList<Radio> radios; static GlobalSystemMediaTransportControlsSessionManager media;
 
   [MTAThread] static void Main() {
     var utf = new UTF8Encoding(false); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf) { AutoFlush = true }); Console.SetIn(new StreamReader(Console.OpenStandardInput(), utf));
@@ -39,14 +39,15 @@ static class Helper {
   static void Reply(string[] p) {
     object a = null;
     Try(() => {
-      if (p[0] == "nets") lock (wlan) a = Wifi.List();
+      if (p[0] == "nets") lock (wlan) a = Wifi.List(Text(p[1]) == "1");
+      else if (p[0] == "file") { var v = p[1].Split(',').Select(Text).ToArray(); a = Shell.Do(v[0], v.Skip(1).ToArray()); }
       else if (p[0] == "join") { var v = p[1].Split(','); lock (wlan) a = Wifi.Join(Text(v[0]), Text(v[1])); }
       else if (p[0] == "thumb") { var v = p[1].Split(','); pics.Wait(); try { a = Thumb.Save(Text(v[0]), Text(v[1])); } finally { pics.Release(); } }
     });
     Out(json.Serialize(new { re = p[2], a = a }));
   }
   static string Text(string b) { return Encoding.UTF8.GetString(Convert.FromBase64String(b)); }
-  static T Get<T>(IAsyncOperation<T> o, int ms) { for (var i = (IAsyncInfo)o; i.Status == AsyncStatus.Started && ms > 0; ms -= 15) Thread.Sleep(15); return o.GetResults(); } // throws when it was not ready in time
+  public static T Get<T>(IAsyncOperation<T> o, int ms) { for (var i = (IAsyncInfo)o; i.Status == AsyncStatus.Started && ms > 0; ms -= 15) Thread.Sleep(15); return o.GetResults(); } // throws when it was not ready in time
   static void Tell() {
     if (!Monitor.TryEnter(gate, 3000)) return;
     try {
@@ -56,7 +57,7 @@ static class Helper {
       Try(() => { foreach (var r in radios) if (r.Kind == RadioKind.WiFi) s["wifi"] = r.State == RadioState.On; else if (r.Kind == RadioKind.Bluetooth) s["bt"] = r.State == RadioState.On; });
       Try(() => { var c = media.GetCurrentSession(); if (c == null) return; var i = Get(c.TryGetMediaPropertiesAsync(), 800); if (string.IsNullOrEmpty(i.Title)) return; var t = c.GetTimelineProperties(); bool on = c.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var at = t.Position; if (on && t.LastUpdatedTime.Year > 2000) at += DateTimeOffset.Now - t.LastUpdatedTime; s["song"] = new { title = i.Title, artist = i.Artist ?? "", on = on, at = Math.Max(0, (int)Math.Min(at.TotalSeconds, t.EndTime.TotalSeconds)), len = (int)t.EndTime.TotalSeconds }; });
-      s["wins"] = Open(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
+      if (turn % 2 == 0) Try(() => notes = Notes.Read()); if (notes != null) s["notes"] = notes; s["wins"] = Open(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
     } finally { Monitor.Exit(gate); }
   }
   static IVolume Vol() { IDevice d; ((IDeviceEnum)new DeviceEnum()).GetDefault(0, 1, out d); var id = typeof(IVolume).GUID; object o; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }
@@ -72,6 +73,7 @@ static class Helper {
     if (what == "vol") { var a = Vol(); a.Set(n / 100f, ref none); a.SetMute(n == 0, ref none); }
     else if (what == "bri") { n = Math.Max(5, n); using (var q = new ManagementObjectSearcher("root\\wmi", "SELECT * FROM WmiMonitorBrightnessMethods")) foreach (ManagementObject o in q.Get()) o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)n }); bri = n; }
     else if (what == "wifi" || what == "bt") { foreach (var r in radios) if (r.Kind == (what == "bt" ? RadioKind.Bluetooth : RadioKind.WiFi)) Get(r.SetStateAsync(v == "1" ? RadioState.On : RadioState.Off), 5000); }
+    else if (what == "dismiss") Notes.Dismiss(uint.Parse(v));
     else if (what == "lock") LockWorkStation();
     else if (what == "play" || what == "next" || what == "prev" || what == "seek") { var c = media.GetCurrentSession(); if (c == null) return; var t = what == "play" ? c.TryTogglePlayPauseAsync() : what == "next" ? c.TrySkipNextAsync() : what == "prev" ? c.TrySkipPreviousAsync() : c.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(int.Parse(v)).Ticks); Get(t, 1500); }
     else if (what == "show" || what == "close") { var h = new IntPtr(long.Parse(v)); if (!Wins.Real(h)) return; if (what == "close") Wins.Close(h); else Wins.Show(h); }

@@ -223,6 +223,12 @@ test('Windows controls: only known ones, only from the laptop page', async () =>
   for (const b of [{ do: 'vol', v: '4\nlock\t' }, { do: 'vol', v: -1 }, { do: 'format' }, { do: 'constructor' }, { do: 'wifi', v: 'x' }, {}]) assert.equal((await desk('pc', b)).status, 404, JSON.stringify(b))
   assert.equal((await fetch(D + '/api/pc', { method: 'POST', body: '{"do":"lock"}' })).status, 403, 'other websites cannot')
 })
+test('right-click on the desktop: ids only, safe names, only from the laptop page', async () => {
+  const { items } = await (await fetch(D + '/api/desktop')).json(), id = items.find(i => i.name === 'phone.html').id, other = items.find(i => i.name === 'desk.html').name
+  for (const b of [{ do: 'copy', ids: [id] }, { do: 'props', ids: [id] }, { do: 'paste' }, { do: 'rename', ids: [id], name: 'phone.html' }]) assert.equal((await desk('file', b)).status, 200, b.do)
+  for (const b of [{ do: 'delete', ids: [] }, { do: 'delete', ids: ['C:\\Windows'] }, { do: 'delete', ids: 'x' }, { do: 'format', ids: [id] }, { do: 'rename', ids: [id], name: '..\\x' }, { do: 'rename', ids: [id], name: 'a/b' }, { do: 'rename', ids: [id], name: 'nul.txt' }, { do: 'rename', ids: [id], name: other }]) assert.equal((await desk('file', b)).status, 409, JSON.stringify(b))
+  assert.equal((await fetch(D + '/api/file', { method: 'POST', body: '{"do":"paste"}' })).status, 403, 'other websites cannot'); assert.equal((await fetch(P + '/api/file', { method: 'POST', body: '{}' })).status, 401, 'phones cannot')
+})
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)
   await desk('start'); assert.equal((await fetch(P + '/')).status, 200); assert.equal((await ph('/api/ping', { method: 'POST' })).status, 401)

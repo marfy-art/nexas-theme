@@ -14,7 +14,7 @@ import { Transform } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
-import { apps, canApps, desktopItems, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
+import { apps, canApps, desktopDo, desktopItems, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
 import { join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
@@ -26,7 +26,7 @@ const HOME_BOX = path.join(os.homedir(), 'Downloads', 'NEXUS'), CONFIG = path.jo
 let INBOX = process.env.NEXUS_DIR || HOME_BOX // where files from the phone go, the user can change it
 let PARTS = path.join(INBOX, '.nexus-parts')
 const PHONE_PORT = +(process.env.NEXUS_PHONE_PORT || 8790), DESK_PORT = +(process.env.NEXUS_DESK_PORT || 8791)
-const CHUNK = 4 << 20, SPARE = 200 << 20, IDLE_STOP = 30 * 60e3, PART_DAYS = 7
+const CHUNK = 4 << 20, SPARE = 200 << 20, IDLE_STOP = 30 * 60e3, ALONE_STOP = 6 * 60e3, PART_DAYS = 7
 const PIC = /\.(jpe?g|png|webp|gif)$/i
 const OUTBOX = path.join(os.tmpdir(), 'nexus-share-out-' + process.pid)
 
@@ -82,7 +82,9 @@ setInterval(() => {
     if (i.quiet >= 5) i.speed = 0 // no bytes for 2.5 seconds: the line is probably down
   }
   if (busy) S.used = now
-  if (S.on && now - S.used > IDLE_STOP) stop('Sharing stopped by itself after 30 quiet minutes.')
+  // The laptop's own Wi-Fi slows Bluetooth down on many laptops, so it is not left on without a phone
+  const had = [...S.devs.values()].some(d => d.status === 'ok')
+  if (S.on && now - S.used > (had ? IDLE_STOP : ALONE_STOP)) stop(had ? 'Sharing stopped by itself after 30 quiet minutes.' : 'Sharing stopped by itself, because no phone joined.')
   if (busy || [...S.devs.values()].some(d => d.was !== (d.was = online(d)))) push()
 }, 500).unref()
 setInterval(() => { for (const r of [...desks, ...[...S.devs.values()].flatMap(d => [...d.sse])]) r.write('event: beat\ndata: 1\n\n') }, 4000).unref()
@@ -444,7 +446,7 @@ async function desk(req, res, url) {
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
     if (p === '/api/pc') return json(res, pc())
-    if (p === '/api/nets') return json(res, { nets: await nets() })
+    if (p === '/api/nets') return json(res, { nets: await nets(url.searchParams.has('scan')) })
     if (p === '/api/thumb') {
       const f = await picture(url.searchParams.get('id')); if (!f) throw new Bad(404, 'No picture.')
       res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=604800' }); return res.end(f)
@@ -473,6 +475,7 @@ async function desk(req, res, url) {
     if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
     return json(res, { ok: true })
   }
+  if (p === '/api/file') { const e = await desktopDo(b.do, b.ids, b.name); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
   if (p === '/api/quit') { json(res, { ok: true }); await stop(); await hotTurn; process.exit() }
   if (p === '/api/start') { S.note = ''; await start() }
   else if (p === '/api/stop') await stop()
@@ -569,7 +572,7 @@ if (running?.app === 'nexus-share') { console.log('NEXUS share is already runnin
   if (typeof config.hotspot === 'boolean') H.allow = config.hotspot
   hotspot('can').then(r => { H.can = r.ok || ['NoProfile', 'WiFiDeviceOff'].includes(r.why); push(); hotOn() })
   if (config.folder) try { await fsp.access(config.folder); await useFolder(config.folder) } catch {} // folder gone, like an unplugged drive: Downloads/NEXUS is used
-  await sweep(); await start()
+  await sweep(); if (!process.argv.includes('--wait')) await start() // the theme waits until sharing is opened
   const at = `http://127.0.0.1:${await listen(serve(desk), DESK_PORT, '127.0.0.1')}/`
   console.log(`NEXUS share is running.\n  Desktop     : ${at}desktop\n  Simple page : ${at}simple\n  Files go to : ${INBOX}\n  Stop        : Ctrl+C`)
   show(at + 'desktop#share')

@@ -6,6 +6,9 @@ Double-click `NEXUS.exe`. NEXUS takes the place of the desktop on every screen: 
 - Right-click an empty part or a pinned app of the NEXUS taskbar for the menu: **NEXUS theme on the desktop** (on or off), **Use the NEXUS taskbar**, **Show the Windows taskbar for 15 seconds** (for the icons next to its clock), **Start with Windows** and **Quit**.
 - It hides the Windows taskbar and changes one setting, "automatically hide the taskbar". Turn the theme off, quit, or even crash, and it is set back. After a power cut that happens at the next sign-in.
 - The island changes the real volume, brightness, Wi-Fi and Bluetooth, and controls the song that plays.
+- Right-click a desktop file or the empty desktop for the usual things: cut, copy, paste, rename, delete, properties. **All Windows options** opens Windows' own menu. **Hide desktop files** hides them all.
+- Notifications from all apps come out of the island. Dismissing one there also removes it in Windows.
+- Phone sharing, and the laptop's own Wi-Fi with it, starts when you open Share. It stops after 6 minutes if no phone joins, because it can slow Bluetooth down.
 - `NEXUS-helper.exe` does that part. It runs only while the theme is shown.
 - Keep it in this folder: it uses `../share`. It needs Node.js, and Microsoft Edge draws the theme.
 - It is not signed, so Windows may ask once: **More info**, then **Run anyway**.
