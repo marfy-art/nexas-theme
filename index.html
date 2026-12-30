@@ -765,6 +765,13 @@ const clockDraw=()=>{const d=new Date(),c=$('#cf'),g=S.clock==='dial';if(c.class
 
 /* ---------- transfers ---------- */
 const LIVE=/^\/desktop\/?$/.test(location.pathname)&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname); // opened by the NEXUS share app
+const THEME=LIVE&&location.hash==='#theme'; // NEXUS.exe shows the page as the real desktop: nothing pretended may stand in for the user's own things
+let realFiles=[];const REALLY={mail:/^(mail|outlook)/i,chat:/^(whatsapp|messenger|telegram|microsoft teams)/i,design:/^(figma|adobe photoshop|adobe illustrator|canva|paint)/i,code:/^(visual studio code|vs ?code|cursor)/i,video:/^(vlc|media player|movies|films)/i,notes:/^(notepad|sticky notes)/i,music:/^(spotify|media player)/i,photos:/^photos/i,calendar:/^(calendar|outlook)/i,calc:/^calculator/i,tasks:/^task manager/i};
+function openReally(id){closeDrawer();if(id==='files'||id==='settings'){api('launch',{place:id});return}if(id==='browser'){const q=br.url;br.url='';api('launch',{site:!q?'www.google.com':/^[^\s/]+\.[^\s]+$/.test(q)?q:'www.google.com/search?q='+encodeURIComponent(q)});return}
+  const n=appOf(id).n,a=(realApps||[]).find(a=>REALLY[id]?REALLY[id].test(a.name):a.name.toLowerCase().startsWith(n.toLowerCase()));if(a)api('launch',{id:a.id});else tell('launch',n+' was not found','Pick another app in One click open',false)}
+function loadDesktop(){fetch('/api/desktop').then(r=>r.json()).then(({items})=>{const l=items.map(f=>({id:f.id,n:f.name,t:f.folder?'folder':typeOf(f.name),app:f.app}));if(JSON.stringify(l)!==JSON.stringify(realFiles)){realFiles=l;icons()}},()=>{})}
+function startTheme(){notes=[];song.on=false;br.url='';loadReal();loadDesktop();setInterval(loadDesktop,5000);$('#tag').hidden=true;
+  navigator.getBattery?.().then(b=>{const f=()=>{bat=Math.round(b.level*100);isle()};b.onlevelchange=f;f()});const net=()=>{S.wifi=navigator.onLine;isle()};ononline=onoffline=net;net()}
 let N=null,lineUp=false,known=null,prep=[],packs=[],sig='',pops=[];
 const api=(p,b={})=>fetch('/api/'+p,{method:'POST',headers:{'x-nexus':'1'},body:JSON.stringify(b)}).then(async r=>{if(!r.ok)tell('share','That did not work',(await r.json().catch(()=>({}))).error||'Try again',false);return r.ok},()=>{tell('share','NEXUS share is not running','Start it again',false);return false});
 const typeOf=n=>{const e=(/\.([^.]+)$/.exec(n)?.[1]||'').toLowerCase();return/^(jpe?g|png|webp|gif|heic|bmp)$/.test(e)?'image':/^(mp4|mov|webm|mkv|avi|3gp)$/.test(e)?'video':/^(mp3|m4a|wav|ogg|flac|aac|opus)$/.test(e)?'audio':/^(xlsx?|csv)$/.test(e)?'sheet':'doc'};
@@ -834,7 +841,7 @@ S.pos??={};S.pos2??={};S.hid??=[];
 const roomy=()=>innerWidth>700,PL=()=>roomy()?S.pos:S.pos2,elOf=k=>k.startsWith('f:')?$(`#icons [data-v="${k.slice(2)}"]`):$('#'+k);
 const nameOf=k=>k.startsWith('f:')?fget(k.slice(2))?.n||'File':CARD[k][0];
 const PART={'i:song':['Song','music'],'i:time':['Time','calendar'],'i:wifi':['Wi-Fi','browser'],'i:bat':['Battery','settings'],'r:apps':['Apps','apps'],'r:files':['Files','files'],'r:share':['Share','share'],'r:launch':['One click','launch'],'r:look':['Colours','look']}; // small things inside the island and the side bar
-const isOff=k=>k==='icons'?!S.icons:S.hid.includes(k);
+const isOff=k=>THEME&&k==='i:song'?true:k==='icons'?!S.icons:S.hid.includes(k);
 const seenKeys=()=>[...Object.keys(CARD).filter(k=>k!=='icons'),...$$('#icons .fi').map(e=>'f:'+e.dataset.v)].filter(k=>{const e=elOf(k);return e&&!e.classList.contains('off')&&e.getClientRects().length});
 const box=k=>{if(k==='isle'){const s=elOf(k).style;return{x:parseFloat(s.left),y:parseFloat(s.top),w:parseFloat(s.width),h:parseFloat(s.height)}}const r=elOf(k).getBoundingClientRect(),z=S.size;return{x:r.left/z,y:r.top/z,w:r.width/z,h:r.height/z}};
 const hit=(a,b,g=0)=>a.x<b.x+b.w+g&&b.x<a.x+a.w+g&&a.y<b.y+b.h+g&&b.y<a.y+a.h+g;
@@ -912,6 +919,8 @@ let lt;function launch(i){
 
 /* ---------- events ---------- */
 const DO={
+ moreFiles(){api('launch',{place:'desktop'})},
+ rsel(v){isel=v;for(const e of $$('#icons .fi'))e.classList.toggle('sel',e.dataset.v===v)},
  pickreal(v){const id='real:'+v,s=S.sets[S.cur],q=$('#realq')?.value||'';S.real??={};if(s.apps.includes(id))s.apps=s.apps.filter(x=>x!==id);else{s.apps.push(id);S.real[id]=realApps.find(a=>a.id===v)?.name||'App'}save();draw('launch');folders();$('#realq').value=q;$('#reals').innerHTML=realList(q)},
  editset(v){S.cur=+v;err='';save();folders();open('launch')},
  theme:setTheme,tab(v){tab=v;err='';draw('look')},clock(v){S.clock=v;save();clockDraw();draw('look')},nextclock(){const k=Object.keys(FACES);S.clock=k[(k.indexOf(S.clock)+1)%k.length];save();clockDraw()},pet(v){S.pet=v;save();draw('look');isle()},pstyle(v){S.pstyle=v;save();draw('look');isle()},size(v){S.size=+v;save();paint();isle();rail();draw('look')},pat(){const b=document.activeElement?.closest?.('.bud')||$('.bud');for(const e of $$('.bud'))if(e===b||e.matches(':hover')){e.classList.remove('jump');void e.offsetWidth;e.classList.add('jump');setTimeout(()=>e.classList.remove('jump'),950)}},
@@ -972,11 +981,12 @@ function snap(w,k){if(!w||!w.classList.contains('app'))return;w.classList.add('a
   if(!k||w._snap===k&&k==='max'){w._snap=null;if(w._r)rect(w,w._r)}else{if(!w._snap)w._r={x:w.offsetLeft,y:w.offsetTop,w:w.offsetWidth,h:w.offsetHeight};w._snap=k;rect(w,half(k))}front(w)}
 const topWin=()=>$$('.win:not(.min)').sort((a,b)=>b.style.zIndex-a.style.zIndex)[0];
 let realApps=null; // the apps of this laptop, only known inside the NEXUS share app
-function loadReal(){if(!LIVE||realApps)return;realApps=[];fetch('/api/apps').then(r=>r.json()).then(r=>{realApps=r.apps;S.real??={};draw('launch')},()=>{realApps=null})}
+function loadReal(){if(!LIVE||realApps)return;realApps=[];fetch('/api/apps').then(r=>r.json()).then(r=>{realApps=r.apps;S.real??={};if(THEME)for(const a of realApps)S.real['real:'+a.id]=a.name;draw('launch')},()=>{realApps=null})}
 function realList(q=''){const have=S.sets[S.cur].apps,l=(realApps||[]).filter(a=>a.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0,24);return l.map(a=>`<button data-do="pickreal" data-v="${esc(a.id)}" aria-pressed="${have.includes('real:'+a.id)}">${disc('@'+a.name.slice(0,2),33)}<span class="cut" style="max-width:100%">${esc(a.name)}</span></button>`).join('')||'<p class="dim sm">No app with that name</p>'}
 function openApp(id,slot){
   if(id.startsWith('real:')){api('launch',{id:id.slice(5)});return}
   if(LIVE&&id.startsWith('site:')){api('launch',{site:id.slice(5)});return}
+  if(THEME){openReally(id);return}
   let w=win(id);if(w){w.classList.remove('min');front(w);isle();return w}
   const a=appOf(id),own=!!SZ[id],[W,H]=SZ[id]||[540,360],r=area();
   w=mk(id,a.n,'app');if(!running.includes(id))running.push(id);
@@ -1008,24 +1018,25 @@ const drawer=()=>$('#drawer');
 function closeDrawer(){drawer()?.remove();rail()}
 function openDrawer(){if(drawer()){closeDrawer();return}if(over)overview(false);big=false;isle();for(const k of['share','launch','look'])win(k)?.remove();
   const d=document.createElement('section');d.id='drawer';d.className='glass';d.setAttribute('aria-label','All apps');
-  d.innerHTML=`<div class="find">${gi('find')}<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files, settings, or type 12*4" aria-label="Search"></div><div id="dres"></div><footer><button class="ib" data-do="app" data-v="settings">${gi('gear')}Settings</button><button class="ib" data-do="overview">${gi('wins')}Open windows</button><span class="grow"></span><button class="ib" data-do="lock">${gi('lock')}Lock</button><button class="ib" data-do="power">${gi('power')}Power</button></footer>`;
+  d.innerHTML=`<div class="find">${gi('find')}<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files, settings, or type 12*4" aria-label="Search"></div><div id="dres"></div><footer><button class="ib" data-do="app" data-v="settings">${gi('gear')}Settings</button>${THEME?'':`<button class="ib" data-do="overview">${gi('wins')}Open windows</button><span class="grow"></span><button class="ib" data-do="lock">${gi('lock')}Lock</button><button class="ib" data-do="power">${gi('power')}Power</button>`}</footer>`;
   document.body.append(d);search('');rail();$('#q').focus()}
 function search(q){
   const box=$('#dres');q=q.trim();hi=0;hits=[];
-  if(!q){const f=S.fs.filter(f=>f.t!=='folder'&&!binned(f)).slice(-4).reverse();
-    box.innerHTML=`<div class="apps">${opt(allApps(),id=>{const a=appOf(id);return`<button data-do="app" data-v="${esc(id)}" data-cm="app:${esc(id)}">${disc(a.k,31)}<span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`})}</div><h3 style="margin:14px 8px 4px">Recent files</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">${opt(f,x=>`<button class="res" data-do="fopen" data-v="${x.id}">${disc(ftk(x),24)}<span class="grow cut">${esc(x.n)}</span></button>`)}</div>`;return}
+  if(!q){const f=THEME?[]:S.fs.filter(f=>f.t!=='folder'&&!binned(f)).slice(-4).reverse();
+    box.innerHTML=`<div class="apps">${opt(allApps(),id=>{const a=appOf(id);return`<button data-do="app" data-v="${esc(id)}" data-cm="app:${esc(id)}">${disc(a.k,31)}<span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`})}</div>${THEME?'':'<h3 style="margin:14px 8px 4px">Recent files</h3>'}<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">${opt(f,x=>`<button class="res" data-do="fopen" data-v="${x.id}">${disc(ftk(x),24)}<span class="grow cut">${esc(x.n)}</span></button>`)}</div>`;return}
   const nz=s=>s.toLowerCase().replace(/[-\s]/g,''),has=s=>s.toLowerCase().includes(q.toLowerCase())||nz(q)&&nz(s).includes(nz(q)),add=(k,n,s,run)=>hits.push({k,n,s,run});
   if(/[-+*/%×÷]/.test(q)&&/\d/.test(q))try{const v=calc(q);add('calc',String(v),q+' =',()=>{copyText(String(v));tell('clip','Copied',String(v),false)})}catch{}
   for(const id of allApps())if(has(appOf(id).n))add(appOf(id).k,appOf(id).n,'App',()=>openApp(id));
   S.sets.forEach((s,i)=>{if(has(s.name))add('launch','Open '+s.name,s.apps.length+' apps in one click',()=>launch(i))});
-  for(const[n,k,run]of ACTIONS)if(has(n))add(k,n,'Action',run);
-  for(const[k,n]of SECT)if(has(n))add('settings',n,'Settings',()=>{st=k;openApp('settings');draw('settings')});
-  for(const f of S.fs)if(has(f.n)&&!binned(f))add(ftk(f),f.n,'File in '+dirName(f.in),()=>openFile(f.id));
+  for(const[n,k,run]of ACTIONS)if(has(n)&&!(THEME&&/^(Lock|Sleep|Restart|Shut down|Screenshot|Open windows)$/.test(n)))add(k,n,'Action',run);
+  if(!THEME)for(const[k,n]of SECT)if(has(n))add('settings',n,'Settings',()=>{st=k;openApp('settings');draw('settings')});
+  if(THEME)for(const f of realFiles)if(has(f.n))add(ftk(f),f.n,'On your desktop',()=>openFile(f.id));
+  if(!THEME)for(const f of S.fs)if(has(f.n)&&!binned(f))add(ftk(f),f.n,'File in '+dirName(f.in),()=>openFile(f.id));
   hits=hits.slice(0,8);add('browser',`Search the web for "${q}"`,'Browser',()=>{go(q);openApp('browser');draw('browser')});
   hitsDraw()}
 const hitsDraw=()=>{$('#dres').innerHTML=`<div role="listbox" aria-label="Results">${hits.map((h,i)=>`<button class="res ${i===hi?'cur':''}" role="option" aria-selected="${i===hi}" data-do="hit" data-v="${i}">${disc(h.k,24)}<span class="grow"><b class="cut" style="display:block">${esc(h.n)}</b><span class="sm dim">${esc(h.s)}</span></span></button>`).join('')}</div>`};
 const ACTIONS=[['Lock','settings',()=>lock()],['Sleep','settings',()=>sys('sleep')],['Restart','settings',()=>DO.restart()],['Shut down','settings',()=>DO.shutdown()],['Screenshot','photos',()=>shot()],['Dark mode','look',()=>setMode('dark')],['Normal mode','look',()=>setMode('normal')],['Change wallpaper','look',()=>{tab='wall';open('look')}],['Change clock','look',()=>{tab='clock';open('look')}],['Send files to phone','share',()=>open('share')],['Open windows','apps',()=>overview(true)],['Arrange desktop: show or hide','look',()=>DO.arrange()]];
-const allApps=()=>[...Object.keys(APPS),...S.ext.map(n=>'x:'+n)].sort((a,b)=>appOf(a).n.localeCompare(appOf(b).n));
+const allApps=()=>THEME&&realApps?.length?realApps.map(a=>'real:'+a.id):[...Object.keys(APPS),...S.ext.map(n=>'x:'+n)].sort((a,b)=>appOf(a).n.localeCompare(appOf(b).n));
 function calc(s){s=s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/[\s,]/g,'');let i=0;
   const ex=()=>{let v=tm();while(s[i]==='+'||s[i]==='-'){const o=s[i++],b=tm();v=o==='+'?v+b:v-b}return v},tm=()=>{let v=un();while(s[i]==='*'||s[i]==='/'){const o=s[i++],b=un();v=o==='*'?v*b:v/b}return v},
   un=()=>{if(s[i]==='-'){i++;return-un()}let v;if(s[i]==='('){i++;v=ex();if(s[i++]!==')')throw 0}else{const m=/^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;v=+m[0]}while(s[i]==='%'){i++;v/=100}return v};
@@ -1042,7 +1053,8 @@ const CM={
   win:id=>[['Fill screen',()=>snap(win(id),'max')],['Left half',()=>snap(win(id),'l')],['Right half',()=>snap(win(id),'r')],['Minimise',()=>DO.mini(id)],null,['Close',()=>shut(id)]],
   file:id=>{const f=fget(id);return f.in==='bin'?[['Restore',()=>DO.fback(id)],['Delete forever',()=>DO.fkill(id)]]:[['Open',()=>openFile(id)],...(f.t==='folder'?[]:[['Send to phone',()=>DO.fsend(id)]]),null,['Cut',()=>fclip={id:f.id,cut:true}],['Copy',()=>fclip={id:f.id}],['Rename',()=>DO.fren(id)],['Delete',()=>DO.fdel(id)],...(f.in==='desktop'?[held.has('f:'+id)&&held.size>1?[`Hide ${held.size} selected`,()=>hide([...held])]:['Hide from desktop',()=>hide(['f:'+id])]]:[])]},
   dir:d=>d==='bin'?[['Empty bin',()=>DO.empty()]]:[['New folder',()=>DO.fnew(d)],...(fclip?[['Paste',()=>paste(d)]]:[]),['Open in Files',()=>{fa={dir:d};openApp('files');draw('files')}]],
-  desk:()=>[...CM.dir('desktop'),null,['Change wallpaper',()=>{tab='wall';open('look')}],['Change clock',()=>{tab='clock';open('look')}],['Make bigger or smaller',()=>{tab='size';open('look')}],['Show or hide things',()=>DO.arrange()],...(roomy()?[['Select everything',()=>hold(seenKeys())]]:[]),...(past.length?[['Undo last move',undoMove]]:[]),null,['Settings',()=>openApp('settings')]]};
+  real:id=>[['Open',()=>openFile(id)],['Hide from desktop',()=>hide(['f:'+id])]],
+  desk:()=>[...(THEME?[['Open Files',()=>openApp('files')]]:CM.dir('desktop')),null,['Change wallpaper',()=>{tab='wall';open('look')}],['Change clock',()=>{tab='clock';open('look')}],['Make bigger or smaller',()=>{tab='size';open('look')}],['Show or hide things',()=>DO.arrange()],...(roomy()?[['Select everything',()=>hold(seenKeys())]]:[]),...(past.length?[['Undo last move',undoMove]]:[]),null,['Settings',()=>openApp('settings')]]};
 document.addEventListener('contextmenu',e=>{if(e.target.matches('input,textarea')||$('#sys'))return;e.preventDefault();if(over)return;const t=e.target.closest('[data-cm]'),d=t?.dataset.cm;let k,v;
   if(d){k=d.slice(0,d.indexOf(':'));v=d.slice(d.indexOf(':')+1)}else if(keyAt(e.target)&&!(e.target.closest('#isle')&&big)){k='w';v=keyAt(e.target)}else if(e.target.closest('#desk,#icons,#wall')||e.target===document.body)k='desk';else return;
   if(k==='file'&&!fget(v))return;menu(e.clientX,e.clientY,CM[k](v))});
@@ -1060,7 +1072,7 @@ const addFile=(n,t,d,s,x={})=>{const f={id:++S.fid,n:uniq(n,d),t,in:d,s,...x};S.
 const refiles=()=>{save();icons();draw('files');draw('photos')};
 const thumb=(f,w=160,h=110)=>PIC[f.id]?`url(${PIC[f.id]})`:f.art?bgURL(f.art[0],f.art[1],w,h):'';
 const fitem=(f,x)=>`<button class="fi ${x.sel===f.id?'sel':''}" data-do="fsel" data-v="${f.id}" data-cm="file:${f.id}">${f.t==='image'&&(f.art||PIC[f.id])?`<span class="th" style='background-image:${thumb(f)}'></span>`:icon(ftk(f),42)}<span class="nmx">${esc(f.n)}</span></button>`;
-function openFile(id){const f=fget(id);if(!f)return;closeDrawer();
+function openFile(id){if(realFiles.some(f=>f.id===id)){closeDrawer();api('launch',{item:id});return}const f=fget(id);if(!f)return;closeDrawer();
   if(f.in==='bin'){tell('files','This file is in the bin','Restore it first',false);return}
   if(f.t==='folder'){fa={dir:f.id};openApp('files');draw('files')}else if(f.src&&!PIC[f.id])api('show',{id:f.src});else if(f.t==='image'){ph=f.id;openApp('photos');draw('photos')}
   else if(f.t==='video'){vp={id:f.id,on:true,at:0,len:f.len||95};openApp('video');draw('video')}else if(f.t==='audio'){song.on=true;openApp('music');isle();draw('music')}
@@ -1068,7 +1080,7 @@ function openFile(id){const f=fget(id);if(!f)return;closeDrawer();
 function paste(d){if(!fclip)return;const f=fget(fclip.id);if(!f){fclip=null;return}for(let p=d,i=0;p&&i<30;i++){if(p==f.id){tell('files','Cannot paste here','A folder cannot go inside itself',false);return}p=fget(p)?.in}
   if(fclip.cut){if(f.in!=d){f.n=uniq(f.n,d,f.id);f.in=d}fclip=null}else{const src=structuredClone(S.fs),cp=(x,to)=>{const id=++S.fid;S.fs.push({...x,id,in:to,n:uniq(x.n,to)});if(PIC[x.id])PIC[id]=PIC[x.id];src.filter(k=>k.in==x.id).forEach(k=>cp(k,id))};cp(src.find(x=>x.id==f.id),d)}refiles()}
 const wipe=id=>{S.fs.filter(f=>f.in==id).forEach(f=>wipe(f.id));S.fs=S.fs.filter(f=>f.id!=id)};
-let isel=null;const icons=()=>{$('#icons').innerHTML=S.icons?opt(kids('desktop').slice(0,8),f=>fitem(f,{sel:isel})):'';arrange();newcomers()};
+let isel=null;const icons=()=>{$('#icons').innerHTML=!S.icons?'':THEME?opt(realFiles.slice(0,realFiles.length>24?23:24),f=>`<button class="fi ${isel===f.id?'sel':''}" data-do="rsel" data-v="${f.id}" data-cm="real:${f.id}" title="${esc(f.n)}">${icon(f.app?'@'+f.n.slice(0,2):ftk(f),42)}<span class="nmx">${esc(f.n)}</span></button>`)+(realFiles.length>24?`<button class="fi" data-do="moreFiles" data-v="more">${icon('files',42)}<span class="nmx">${realFiles.length-23} more</span></button>`:''):opt(kids('desktop').slice(0,8),f=>fitem(f,{sel:isel}));arrange();newcomers()};
 
 /* ---------- system: sound, light, network, power ---------- */
 let osd=null,osdT;
@@ -1131,7 +1143,7 @@ Object.assign(DRAW,{
   pow:()=>`<div class="ro">${gi('leaf')}<b class="grow">Battery</b><b class="num">${bat}%</b></div>`+sw('eco','Battery saver','Dims the screen and pauses video wallpaper')+sw('saver','Pause video wallpaper under 20%')+`<div class="bar2" style="margin-top:4px"><button class="ib" data-do="lock">Lock</button><button class="ib" data-do="sleep">Sleep</button><button class="ib" data-do="restart">Restart</button><button class="ib" data-do="shutdown">Shut down</button></div>`,
   apps:()=>`<p class="sm dim" style="padding:0 4px">Every app installed on Windows shows up in search and in the app drawer by itself.</p>`+opt(allApps(),id=>`<div class="ro">${icon(appOf(id).k,26)}<span class="grow"><b>${esc(appOf(id).n)}</b></span><button class="ib" data-do="boot" data-v="${esc(id)}" aria-pressed="${S.boot.includes(id)}">Start with laptop</button>${id.startsWith('x:')?`<button class="ib" data-do="unin" data-v="${esc(id)}">${unin===id?'Sure?':'Uninstall'}</button>`:''}</div>`),
   keys:()=>`<table class="tb"><tr><th>Action</th><th>In this prototype</th><th>Planned on Windows</th></tr>${opt(KEYS,([a,b,c])=>`<tr><td>${a}</td><td><kbd>${b}</kbd></td><td><kbd>${c}</kbd></td></tr>`)}</table>`,
-  about:()=>`<div class="ro"><span class="grow"><b>NEXUS prototype 5</b><br><span class="sm dim">${LIVE?'Only phone sharing is real. Everything else changes nothing on your computer':'Nothing here changes your real computer'}.</span></span></div><div class="ro"><span class="grow"><b>Storage</b><br><span class="sm dim num">${size(S.fs.reduce((a,f)=>a+(f.s||0),0))} in demo files</span></span><button class="ib" data-do="app" data-v="files">Open Files</button></div><div class="ro"><b class="grow">Start over</b><button class="ib" data-do="reset">Reset prototype</button></div>`
+  about:()=>`<div class="ro"><span class="grow"><b>NEXUS prototype 5</b><br><span class="sm dim">${THEME?'Your apps, desktop files and phone sharing are real. Wi-Fi, Bluetooth, volume and brightness here do not change Windows yet':LIVE?'Only phone sharing is real. Everything else changes nothing on your computer':'Nothing here changes your real computer'}.</span></span></div><div class="ro"><span class="grow"><b>Storage</b><br><span class="sm dim num">${size(S.fs.reduce((a,f)=>a+(f.s||0),0))} in demo files</span></span><button class="ib" data-do="app" data-v="files">Open Files</button></div><div class="ro"><b class="grow">Start over</b><button class="ib" data-do="reset">Reset prototype</button></div>`
  }[st]()}</div></div>`
 });
 let unin=null;
@@ -1193,7 +1205,7 @@ addEventListener('keydown',e=>{const stop=()=>{e.preventDefault();e.stopImmediat
   if(drawer()){if(e.key==='Escape'){stop();closeDrawer();return}if(e.target.id==='q'&&hits.length){if(e.key==='ArrowDown'||e.key==='ArrowUp'){stop();hi=(hi+(e.key==='ArrowDown'?1:-1)+hits.length)%hits.length;hitsDraw();$('.res.cur').scrollIntoView({block:'nearest'})}if(e.key==='Enter'){stop();DO.hit(hi)}}}
   if(e.key==='Escape'&&fa.ren){stop();fa.ren=null;draw('files');return}
   if(e.ctrlKey&&e.code==='Space'||e.key==='/'&&!ty){stop();openDrawer();return}
-  if(e.altKey&&!e.ctrlKey&&!e.metaKey){const w=topWin(),k={KeyQ:()=>overview(true),KeyE:()=>openApp('files'),KeyV:()=>openApp('clip'),KeyS:shot,KeyL:lock,Minus:()=>setSl('vol',S.vol-5,1),Equal:()=>setSl('vol',S.vol+5,1),ArrowLeft:()=>snap(w,'l'),ArrowRight:()=>snap(w,'r'),ArrowUp:()=>w?._snap!=='max'&&snap(w,'max'),ArrowDown:()=>w&&(w._snap?snap(w):DO.mini(w.dataset.id))}[e.code];if(k&&!(ty&&e.code.startsWith('Arrow'))){stop();k();return}}
+  if(!THEME&&e.altKey&&!e.ctrlKey&&!e.metaKey){const w=topWin(),k={KeyQ:()=>overview(true),KeyE:()=>openApp('files'),KeyV:()=>openApp('clip'),KeyS:shot,KeyL:lock,Minus:()=>setSl('vol',S.vol-5,1),Equal:()=>setSl('vol',S.vol+5,1),ArrowLeft:()=>snap(w,'l'),ArrowRight:()=>snap(w,'r'),ArrowUp:()=>w?._snap!=='max'&&snap(w,'max'),ArrowDown:()=>w&&(w._snap?snap(w):DO.mini(w.dataset.id))}[e.code];if(k&&!(ty&&e.code.startsWith('Arrow'))){stop();k();return}}
   if(!ty&&topWin()?.dataset.id==='calc'&&!e.ctrlKey&&!e.metaKey){const k={'*':'×','/':'÷','-':'−',Enter:'=',Backspace:'<',c:'C'}[e.key]||(/^[\d.+%()=]$/.test(e.key)?e.key:null);if(k&&!(e.key==='Enter'&&document.activeElement.closest('button')&&!document.activeElement.closest('.keys'))){stop();DO.ck(k)}}
   if(e.key==='Enter'&&e.target.matches?.('.fi')){stop();openFile(e.target.dataset.v)}if(e.key==='Delete'&&e.target.matches?.('.fi')&&fget(e.target.dataset.v)?.in!=='bin'){stop();DO.fdel(e.target.dataset.v)}
 },true);
@@ -1202,7 +1214,7 @@ setInterval(()=>{if(vp.on&&win('video')){vp.at++;if(vp.at>=vp.len){vp.at=0;vp.on
 
 let last='',cT;
 const tick=()=>{clockDraw();if(focus.on){if(--focus.left<=0){focus={left:1500,on:false};focusCard();tell('launch','Focus time is done','Take a short break')}else focusTick()}if(song.on){song.at++;if(song.at>song.len)DO.next()}tickSong();const m=real();if(last&&last!==m){paint();draw('look')}last=m;if(!big)isle()};
-paint();dim();icons();folders();focusCard();rail();tick();setInterval(tick,1000);buddy();if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(buddy,130);
+if(THEME)startTheme();paint();dim();icons();folders();focusCard();rail();tick();setInterval(tick,1000);buddy();if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(buddy,130);
 for(const el of[...$$('#side .glass'),$('#rail'),$('#isle'),$('#cf')])lensRO.observe(el);{const o=new ResizeObserver(()=>{if(!mv)arrange()});for(const k of['clock','oneC','focus','rail','tag'])o.observe($('#'+k))}arrange();lensAll();document.fonts?.ready.then(isle);
 }
 </script>

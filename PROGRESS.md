@@ -62,7 +62,7 @@ Eta asol, namuna na.
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
-- [x] Share server-er 18 ta test, Windows-e
+- [x] Share server-er 19 ta test, Windows-e
 - [x] Windows-er browser-e prototype ar 629 MB file
 - [x] Asol phone diye connect
 
@@ -92,6 +92,8 @@ Eta asol, namuna na.
 - [ ] Wallpaper ar mode
 - [x] `NEXUS.exe`: terminal chhara chole, ghorir pashe icon, nijer window, chaile Windows-er shathe shuru
 - [x] Asol One click open: laptop-er asol app ar website khole
+- [x] Theme asol desktop-er jaygay boshe (main screen), asol desktop file ar app shoho. Bondho ba crash hole Windows-er desktop ferot ashe
+- [ ] Island-er Wi-Fi, Bluetooth, volume, brightness asol kora
 - [ ] Ekadhik monitor, 125% ar 150% scaling
 - [ ] Prothombar kholar setup
 - [ ] Installer, update, ar uninstall korle shob ager moto

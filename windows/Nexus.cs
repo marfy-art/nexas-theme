@@ -1,4 +1,4 @@
-// NEXUS for Windows: runs the share app without a black window, shows the desktop in a window of its own, and sits next to the clock.
+// NEXUS for Windows: runs the share app without a black window, puts the NEXUS desktop where the Windows one is (Theme.cs), and sits next to the clock.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,29 +11,37 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 static class Nexus {
-  const string Desk = "http://127.0.0.1:8791/", RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-  static NotifyIcon tray; static Process server; static bool leaving; static string root, last = "";
+#if TEST
+  const string Desk = "http://127.0.0.1:18791/", Once = "NEXUS-theme-test",
+#else
+  const string Desk = "http://127.0.0.1:8791/", Once = "NEXUS-theme",
+#endif
+    RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+  static NotifyIcon tray; static Process server; static bool leaving; static Theme theme; static DateTime shown; static string root, last = "";
   [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
   [STAThread] static void Main(string[] args) {
-    bool first; using (new Mutex(true, "NEXUS-share-tray", out first)) {
-      if (!first) { Show(); return; } // already next to the clock
-      Application.EnableVisualStyles();
+    bool first; using (new Mutex(true, Once, out first)) using (var call = new EventWaitHandle(false, EventResetMode.AutoReset, Once + "-show")) {
+      if (!first) { call.Set(); return; } // already running: that one shows the theme
+      SetProcessDPIAware(); Application.EnableVisualStyles();
       root = Path.GetDirectoryName(Application.ExecutablePath);
       string app = Path.Combine(root, "..", "share", "server.mjs"); if (!File.Exists(app)) app = Path.Combine(root, "share", "server.mjs");
       if (!File.Exists(app)) { Say("The share folder is missing next to NEXUS.exe."); return; }
       if (!Hello() && !Start(Path.GetFullPath(app))) return;
       tray = new NotifyIcon { Icon = Draw(), Text = "NEXUS", Visible = true, ContextMenuStrip = Menu() };
       tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Show(); };
+      var ui = new Control(); ui.CreateControl(); var h = ui.Handle; ThreadPool.RegisterWaitForSingleObject(call, (o, t) => ui.BeginInvoke((Action)Show), null, -1, false);
       if (Array.IndexOf(args, "--quiet") < 0) Show();
       Application.Run(); tray.Visible = false;
     }
   }
   static ContextMenuStrip Menu() {
-    var m = new ContextMenuStrip(); m.Items.Add("Open NEXUS", null, (s, e) => Show()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
+    var m = new ContextMenuStrip(); var on = new ToolStripMenuItem("NEXUS theme on the desktop"); on.Click += (s, e) => { if (theme == null) Show(); else Off(); }; m.Items.Add(on); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
     var auto = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
-    auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\" --quiet"); else k.DeleteValue("NEXUS", false); };
-    m.Opening += (s, e) => { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
+    auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("NEXUS", false); };
+    m.Opening += (s, e) => { on.Checked = theme != null; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
     m.Items.Add(auto); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Quit", null, (s, e) => Quit()); return m;
   }
   static bool Start(string app) {
@@ -47,17 +55,18 @@ static class Nexus {
   static HttpWebRequest Ask(string p, int ms) { var r = (HttpWebRequest)WebRequest.Create(Desk + p); r.Timeout = ms; r.Proxy = null; return r; }
   static bool Hello() { try { using (var a = Ask("api/hello", 900).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd().Contains("nexus-share"); } catch (WebException) { return false; } }
   static void Post(string what, int ms) { try { var r = Ask("api/" + what, ms); r.Method = "POST"; r.Headers["x-nexus"] = "1"; var b = new byte[] { 123, 125 }; r.ContentLength = 2; using (var s = r.GetRequestStream()) s.Write(b, 0, 2); r.GetResponse().Close(); } catch (WebException) { } }
-  // Edge can show a page as a plain window without tabs. Without Edge the normal browser is used.
   static void Show() {
-    string url = Desk + "desktop#share";
-    foreach (var d in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }) {
-      string edge = Path.Combine(Environment.GetFolderPath(d), @"Microsoft\Edge\Application\msedge.exe"); if (File.Exists(edge)) { Process.Start(edge, "--app=" + url + " --window-size=1280,820"); return; }
-    }
-    Process.Start(url);
+    if (theme != null) return;
+    string edge = Theme.Edge(); if (edge == null) { Window(); return; } // the theme is drawn by Edge
+    shown = DateTime.Now; theme = new Theme(edge, Desk + "desktop#theme", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Once));
+    theme.Lost += () => { bool soon = (DateTime.Now - shown).TotalSeconds < 60; Off(); if (!soon) Show(); else tray.ShowBalloonTip(8000, "The NEXUS theme closed", "Click the NEXUS icon to put it back.", ToolTipIcon.Info); };
+    theme.Show();
   }
+  static void Off() { var t = theme; theme = null; if (t != null) t.End(); }
+  static void Window() { string edge = Theme.Edge(), url = Desk + "desktop#share"; if (edge == null) Process.Start(url); else Process.Start(edge, "--app=" + url + " --window-size=1280,820"); }
   // Asks the share app to end by itself, so the laptop's own Wi-Fi is switched off and set back first
   static void Quit() {
-    leaving = true; tray.Text = "NEXUS is closing"; Post("quit", 4000);
+    leaving = true; tray.Text = "NEXUS is closing"; Off(); Post("quit", 4000);
     for (int i = 0; i < 120 && Hello(); i++) Thread.Sleep(250);
     try { if (server != null && !server.WaitForExit(3000)) server.Kill(); } catch (InvalidOperationException) { }
     Application.Exit();

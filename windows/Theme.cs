@@ -1,0 +1,87 @@
+// Puts the NEXUS page where the Windows desktop is: over the wallpaper and icons, under every window, above the taskbar's edge.
+// Nothing in Windows is changed, so when NEXUS ends, even by a crash, the normal desktop is simply there again.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+class Theme : Form {
+  const int BOTTOM = 1, NOZORDER = 4, HIDEWINDOW = 0x80, NOMOVE = 2, NOSIZE = 1, NOACTIVATE = 16, FRAMECHANGED = 32, SHOWWINDOW = 64;
+  [StructLayout(LayoutKind.Sequential)] struct POS { public IntPtr hwnd, after; public int x, y, cx, cy; public int flags; }
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr h, IntPtr p);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetLong(IntPtr h, int i);
+  [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetLong(IntPtr h, int i, IntPtr v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, int f);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr a, string n);
+  [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr j, int c, IntPtr p, int n);
+  [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
+
+  readonly Process edge; readonly Timer look = new Timer { Interval = 60 }; readonly Stopwatch since = Stopwatch.StartNew(); IntPtr page; int settle;
+  public event Action Lost; bool closing;
+
+  public static string Edge() {
+    foreach (var d in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }) { string e = Path.Combine(Environment.GetFolderPath(d), @"Microsoft\Edge\Application\msedge.exe"); if (File.Exists(e)) return e; }
+    return null;
+  }
+  public Theme(string edgePath, string url, string profile) {
+    Text = "NEXUS theme"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); Bounds = Screen.PrimaryScreen.WorkingArea;
+    // Its own profile: the theme never mixes with, or hangs, the user's own Edge windows
+    edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
+    EndWithUs(edge); look.Tick += (s, e) => Tick(); look.Start();
+  }
+  protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } } // not in Alt+Tab
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); var desk = FindWindow("Progman", null); if (desk != IntPtr.Zero) SetLong(Handle, -8, desk); } // owned by the desktop: always just above it, also after Win+D
+  protected override void WndProc(ref Message m) {
+    if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
+    base.WndProc(ref m);
+  }
+  void Tick() {
+    if (closing) return;
+    if (page == IntPtr.Zero) {
+      if (edge.HasExited || since.ElapsedMilliseconds > 25000) { Gone(); return; }
+      EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == edge.Id && IsWindowVisible(h) && Class(h) == "Chrome_WidgetWin_1") { page = h; return false; } return true; }, IntPtr.Zero);
+      if (page == IntPtr.Zero) return;
+      SetLong(page, -16, (IntPtr)((GetLong(page, -16).ToInt64() & ~0x80CF0000L) | 0x40000000L)); SetParent(page, Handle); Fit(); return;
+    }
+    if (!IsWindow(page) || edge.HasExited) { Gone(); return; }
+    if (Bounds != Screen.PrimaryScreen.WorkingArea) { Bounds = Screen.PrimaryScreen.WorkingArea; settle = 0; }
+    if (settle < 40) { settle++; Fit(); } else look.Interval = 1000;
+  }
+  // Edge draws its own title bar inside the window. The page is measured and moved up, so that bar is outside the screen.
+  void Fit() {
+    RECT o, i = new RECT(); GetWindowRect(page, out o); bool found = false;
+    EnumChildWindows(page, (h, l) => { if (Class(h) == "Chrome_RenderWidgetHostHWND" && IsWindowVisible(h)) { GetWindowRect(h, out i); found = true; return false; } return true; }, IntPtr.Zero);
+    int a = 0, b = 0, c = 0, d = 0; if (found && i.R > i.L) { a = i.L - o.L; b = i.T - o.T; c = o.R - i.R; d = o.B - i.B; }
+    if (o.R - o.L == Width + a + c && o.B - o.T == Height + b + d && o.L == Left - a && o.T == Top - b) return;
+    SetWindowPos(page, IntPtr.Zero, -a, -b, Width + a + c, Height + b + d, NOZORDER | NOACTIVATE | FRAMECHANGED | SHOWWINDOW);
+  }
+  static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+  void Gone() { closing = true; look.Stop(); if (Lost != null) Lost(); }
+  // Closes politely first, so the look the user picked is saved
+  public void End() {
+    closing = true; look.Stop(); Hide();
+    try { if (!edge.HasExited) { if (page != IntPtr.Zero) PostMessage(page, 0x10, IntPtr.Zero, IntPtr.Zero); if (!edge.WaitForExit(4000)) edge.Kill(); } } catch (InvalidOperationException) { }
+    Dispose();
+  }
+  // Windows closes everything in the job when NEXUS.exe ends, however it ends
+  static IntPtr job;
+  static void EndWithUs(Process p) {
+    if (job == IntPtr.Zero) { job = CreateJobObject(IntPtr.Zero, null); int n = 144; var m = Marshal.AllocHGlobal(n); for (int i = 0; i < n; i++) Marshal.WriteByte(m, i, 0); Marshal.WriteInt32(m, 16, 0x2000); SetInformationJobObject(job, 9, m, n); Marshal.FreeHGlobal(m); }
+    AssignProcessToJobObject(job, p.Handle);
+  }
+}
