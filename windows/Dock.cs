@@ -85,7 +85,7 @@ class Dock : Form {
   void Draw() {
     if (!IsHandleCreated || IsDisposed) return; var r = Rest(); var at = new Point(r.X, r.Y + (int)((1 - part) * (r.Height + 16 * z))); bool light = Tint.GetBrightness() > .6; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; var front = GetForegroundWindow();
     using (var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppPArgb)) {
-      using (var g = Graphics.FromImage(b)) using (var box = Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 20 * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(222, ControlPaint.Light(Tint, .25f)), Color.FromArgb(222, Tint), 90f)) using (var line = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) {
+      using (var g = Graphics.FromImage(b)) using (var box = Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 20 * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(242, ControlPaint.Light(Tint, .25f)), Color.FromArgb(242, Tint), 90f)) using (var line = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) {
         g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.FillPath(fill, box); g.DrawPath(line, box);
         for (int i = 0; i <= Math.Min(items.Count, Fits); i++) {
           float x = Pad + i * Cell, c = Cell, s = 28 * z, ix = x + (c - s) / 2, iy = (r.Height - s) / 2 - 2 * z;
