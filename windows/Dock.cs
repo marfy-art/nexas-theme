@@ -81,7 +81,7 @@ class Dock : Form {
     bool want = free || wait > 3 || (Menu != null && Menu.Visible && part > .5); double to = want ? 1 : 0; if (part == to) return;
     part = Math.Abs(to - part) < .06 ? to : part + (to - part) * .42; if (part == 1) SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); Draw();
   }
-  static GraphicsPath Round(RectangleF r, float c) { var p = new GraphicsPath(); c *= 2; p.AddArc(r.X, r.Y, c, c, 180, 90); p.AddArc(r.Right - c, r.Y, c, c, 270, 90); p.AddArc(r.Right - c, r.Bottom - c, c, c, 0, 90); p.AddArc(r.X, r.Bottom - c, c, c, 90, 90); p.CloseFigure(); return p; }
+  internal static GraphicsPath Round(RectangleF r, float c) { var p = new GraphicsPath(); c *= 2; p.AddArc(r.X, r.Y, c, c, 180, 90); p.AddArc(r.Right - c, r.Y, c, c, 270, 90); p.AddArc(r.Right - c, r.Bottom - c, c, c, 0, 90); p.AddArc(r.X, r.Bottom - c, c, c, 90, 90); p.CloseFigure(); return p; }
   void Draw() {
     if (!IsHandleCreated || IsDisposed) return; var r = Rest(); var at = new Point(r.X, r.Y + (int)((1 - part) * (r.Height + 16 * z))); bool light = Tint.GetBrightness() > .6; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; var front = GetForegroundWindow();
     using (var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppPArgb)) {
@@ -96,11 +96,16 @@ class Dock : Form {
           if (it.win != IntPtr.Zero) { float w = (it.win == front ? 16 : 6) * z; using (var t = Round(new RectangleF(x + (c - w) / 2, r.Height - 7.5f * z, w, 3 * z), 1.4f * z)) g.FillPath(soft, t); }
         }
       }
-      IntPtr dc = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(dc), bmp = b.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, bmp);
-      var p = new PT(at.X, at.Y); var size = new PT(r.Width, r.Height); var zero = new PT(0, 0); var bl = new BLEND { alpha = (byte)(255 * part), format = 1 };
-      UpdateLayeredWindow(Handle, dc, ref p, ref size, mem, ref zero, 0, ref bl, 2); SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, dc);
+      Put(Handle, b, at, part);
     }
   }
+  // Shows a see-through picture as a window
+  internal static void Put(IntPtr h, Bitmap b, Point at, double part) {
+    IntPtr dc = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(dc), bmp = b.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, bmp);
+    var p = new PT(at.X, at.Y); var size = new PT(b.Width, b.Height); var zero = new PT(0, 0); var bl = new BLEND { alpha = (byte)(255 * part), format = 1 };
+    UpdateLayeredWindow(h, dc, ref p, ref size, mem, ref zero, 0, ref bl, 2); SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, dc);
+  }
+  public static void Raise() { foreach (var d in all) SetWindowPos(d.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
   int At(int x) { int i = (x - Pad) / Cell; return x < Pad || i > Math.Min(items.Count, Fits) ? -1 : i; }
   protected override void OnMouseMove(MouseEventArgs e) { int i = At(e.X); if (i == over) return; over = i; Draw(); if (i < 0) tip.Hide(this); else tip.Show(i == 0 ? "Start" : items[i - 1].name, this, Pad + i * Cell, -(int)(30 * z)); }
   protected override void OnMouseLeave(EventArgs e) { over = -1; tip.Hide(this); Draw(); }

@@ -8,6 +8,7 @@ Double-click `NEXUS.exe`. NEXUS takes the place of the desktop on every screen: 
 - The island changes the real volume, brightness, Wi-Fi and Bluetooth, and controls the song that plays.
 - Right-click a desktop file or the empty desktop for the usual things: cut, copy, paste, rename, delete, properties. **All Windows options** opens Windows' own menu. **Hide desktop files** hides them all.
 - Notifications from all apps come out of the island. Dismissing one there also removes it in Windows.
+- When a window covers the island, a new notification still comes out over the window. Touch the middle of the top edge with the mouse to see the island; click it to bring the desktop to the front. **Always show the island over windows** is in the menu of the NEXUS icon.
 - Phone sharing, and the laptop's own Wi-Fi with it, starts when you open Share. It stops after 6 minutes if no phone joins, because it can slow Bluetooth down.
 - `NEXUS-helper.exe` does that part. It runs only while the theme is shown.
 - Keep it in this folder: it uses `../share`. It needs Node.js, and Microsoft Edge draws the theme.

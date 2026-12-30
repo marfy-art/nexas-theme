@@ -796,7 +796,7 @@ async function askPc(){try{const p=await(await fetch('/api/pc')).json();if(Date.
 let HAS=[];
 // Both screens show the same desktop: what is changed on one comes over to the other
 addEventListener('storage',e=>{if(!THEME||e.key!=='nexusProto5'||!e.newValue)return;try{const was=S.own?.at;S={...S,...JSON.parse(e.newValue)};if(S.own?.at!==was)loadOwn();else if(own&&S.own)own.use=S.own.use}catch{return}paint();folders();relayQuiet()});
-const tintTitle=()=>{const b=getComputedStyle(document.body).backgroundColor,k=b.startsWith('color(')?255:1,c=b.replace('srgb','').match(/\d+(\.\d+)?/g);if(THEME&&c)document.title='NEXUS desktop #'+c.slice(0,3).map(x=>Math.round(+x*k).toString(16).padStart(2,'0')).join('')};
+const tintTitle=()=>{const b=getComputedStyle(document.body).backgroundColor,k=b.startsWith('color(')?255:1,c=b.replace('srgb','').match(/\d+(\.\d+)?/g);if(THEME&&c)document.title='NEXUS desktop #'+c.slice(0,3).map(x=>Math.round(+x*k).toString(16).padStart(2,'0')).join('')+(S.dnd?' quiet':'')};
 function startTheme(){setInterval(tintTitle,1500);document.documentElement.classList.add('theme');setInterval(askPc,1000);askPc();notes=[];song.on=false;br.url='';loadReal();loadDesktop();setInterval(loadDesktop,5000);$('#tag').hidden=true;
   navigator.getBattery?.().then(b=>{const f=()=>{bat=Math.round(b.level*100);isle()};b.onlevelchange=f;f()});}
 let N=null,lineUp=false,known=null,prep=[],packs=[],sig='',pops=[];

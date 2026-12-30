@@ -42,6 +42,10 @@ class Theme : Form {
     return null;
   }
   static readonly HashSet<IntPtr> taken = new HashSet<IntPtr>(); readonly string device;
+  // The island can bring the desktop over the windows for a moment
+  public string Device { get { return device; } } public bool Up { get; private set; } bool lifting;
+  public void Lift(bool yes) { if (Up == yes || closing) return; Up = yes; lifting = true; SetWindowPos(Handle, (IntPtr)(yes ? -1 : BOTTOM), 0, 0, 0, 0, NOMOVE | NOSIZE | NOACTIVATE); lifting = false; if (yes) Activate(); }
+  public bool Quiet { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); return t.ToString().Contains(" quiet"); } }
   public bool Ready { get { return page != IntPtr.Zero; } }
   // The page puts its colour in its title: "NEXUS desktop #46545f"
   public Color Tint { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); int i = t.ToString().IndexOf('#'), c; return i > 0 && t.Length >= i + 7 && int.TryParse(t.ToString(i + 1, 6), System.Globalization.NumberStyles.HexNumber, null, out c) ? Color.FromArgb(255, Color.FromArgb(c)) : global::Dock.Tint; } }
@@ -56,7 +60,7 @@ class Theme : Form {
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); var desk = FindWindow("Progman", null); if (desk != IntPtr.Zero) SetLong(Handle, -8, desk); } // owned by the desktop: always just above it, also after Win+D
   protected override void WndProc(ref Message m) {
-    if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
+    if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); if (Up) { if (!lifting) p.flags |= NOZORDER; } else { p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; } if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
     base.WndProc(ref m);
   }
   // One line is left free at the bottom of a full screen: Windows would take the theme for a full-screen game and hold back messages
