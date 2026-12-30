@@ -20,7 +20,7 @@ class Isle : Form {
   class Note { public string id, aumid, app, title, text; }
 
   /* ---------- the same on every screen ---------- */
-  static readonly List<Isle> all = new List<Isle>(); static System.Threading.Timer read; static HashSet<string> seen; static int count, busy; static Note note; static DateTime until;
+  static readonly List<Isle> all = new List<Isle>(); static System.Threading.Timer read; static HashSet<string> seen; static int busy; static Note note; static DateTime until;
   public static bool Always { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\NEXUS")) return k != null && k.GetValue("IslandOnTop") != null; } set { using (var k = Registry.CurrentUser.CreateSubKey(@"Software\NEXUS")) if (value) k.SetValue("IslandOnTop", 1); else k.DeleteValue("IslandOnTop", false); always = value; } }
   static bool always, popups; static long heard; static System.Windows.Forms.Timer sweep;
   public static bool Popups { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\NEXUS")) return k != null && k.GetValue("WindowsPopups") != null; } set { using (var k = Registry.CurrentUser.CreateSubKey(@"Software\NEXUS")) if (value) k.SetValue("WindowsPopups", 1); else k.DeleteValue("WindowsPopups", false); popups = value; } }
@@ -40,7 +40,7 @@ class Isle : Form {
     try {
       object o; var d = new JavaScriptSerializer().DeserializeObject(Nexus.Get("api/pc")) as Dictionary<string, object>; if (d == null || !d.TryGetValue("notes", out o) || !(o is IEnumerable)) return;
       var l = ((IEnumerable)o).OfType<Dictionary<string, object>>().Select(n => new Note { id = S(n, "id"), aumid = S(n, "aumid"), app = S(n, "app"), title = S(n, "title"), text = S(n, "text") }).ToList();
-      Interlocked.Exchange(ref heard, Environment.TickCount); var fresh = seen == null ? null : l.FirstOrDefault(n => !seen.Contains(n.id)); seen = new HashSet<string>(l.Select(n => n.id)); count = l.Count; if (fresh != null) { note = fresh; until = DateTime.Now.AddSeconds(6); }
+      Interlocked.Exchange(ref heard, Environment.TickCount); var fresh = seen == null ? null : l.FirstOrDefault(n => !seen.Contains(n.id)); seen = new HashSet<string>(l.Select(n => n.id)); if (fresh != null) { note = fresh; until = DateTime.Now.AddSeconds(6); }
     } catch (System.Net.WebException) { } catch (ArgumentException) { } catch (InvalidOperationException) { } finally { busy = 0; }
   }
   static string S(Dictionary<string, object> d, string k) { object o; return d.TryGetValue(k, out o) && o != null ? o.ToString() : ""; }
@@ -63,28 +63,27 @@ class Isle : Form {
     bool news = !up && note != null && DateTime.Now < until && (t == null || !t.Quiet), edge = a.Contains(m) && m.Y <= a.Top + 1 && Math.Abs(m.X - mid) < 200 * z, near = part > .5 && Rectangle.Inflate(now, (int)(20 * z), (int)(20 * z)).Contains(m);
     wait = edge || near ? Math.Min(wait + 1, 12) : Math.Max(0, wait - 1); if (news && near) until = DateTime.Now.AddSeconds(2); // it stays while the mouse is on it
     bool want = up || (covered && !full && (news || wait > 4 || always)); double to = want ? 1 : 0;
-    if (part == 0 && !want) return; string s = up ? "back" : news ? "n" + note.id : DateTime.Now.ToShortTimeString() + count + Power() + global::Dock.Tint;
+    if (part == 0 && !want) return; string s = up ? "back" : news ? "n" + note.id : DateTime.Now.ToShortTimeString() + Power() + global::Dock.Tint;
     if (part == to && (s == sign || !want)) return; if (!want && part > 0) s = sign; // it leaves with what it showed
     if (part == 0) SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); part = Math.Abs(to - part) < .06 ? to : part + (to - part) * .42; sign = s; Draw(s, a);
   }
   static string Power() { float p = SystemInformation.PowerStatus.BatteryLifePercent; return p >= 0 && p <= 1 ? (int)Math.Round(p * 100) + "%" : ""; }
 
   void Draw(string s, Rectangle a) {
-    var tint = global::Dock.Tint; bool light = tint.GetBrightness() > .6, msg = s[0] == 'n' && note != null, back = s == "back"; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; string time = DateTime.Now.ToShortTimeString(), pow = Power(), n = count > 0 ? count.ToString() : "";
+    var tint = global::Dock.Tint; bool light = tint.GetBrightness() > .6, msg = s[0] == 'n' && note != null, back = s == "back"; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; string time = DateTime.Now.ToShortTimeString(), pow = Power();
     using (var bold = new Font("Segoe UI Semibold", 14 * z, GraphicsUnit.Pixel)) using (var thin = new Font("Segoe UI", 12.5f * z, GraphicsUnit.Pixel)) using (var one = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap }) {
       Func<string, Font, float> wide = (x, f) => { using (var q = Graphics.FromHwnd(IntPtr.Zero)) return q.MeasureString(x, f, 9999, one).Width + 2 * z; };
-      string line = msg ? note.app + (note.text == "" ? "" : ": " + note.text.Replace('\n', ' ')) : ""; float pad = 18 * z, gap = 12 * z, w, h = (msg ? 58 : 40) * z, nw = n == "" ? 0 : Math.Max(22 * z, wide(n, thin) + 12 * z);
-      if (msg) w = Math.Min(420 * z, Math.Max(220 * z, Math.Max(wide(note.title, bold), wide(line, thin)) + pad * 2)); else if (back) w = wide("Back to windows", bold) + pad * 2; else w = pad * 2 + wide(time, bold) + (n == "" ? 0 : gap + nw) + (pow == "" ? 0 : gap + wide(pow, thin));
+      string line = msg ? note.app + (note.text == "" ? "" : ": " + note.text.Replace('\n', ' ')) : ""; float pad = 18 * z, gap = 12 * z, w, h = (msg ? 58 : 40) * z;
+      if (msg) w = Math.Min(420 * z, Math.Max(220 * z, Math.Max(wide(note.title, bold), wide(line, thin)) + pad * 2)); else if (back) w = wide("Back to windows", bold) + pad * 2; else w = pad * 2 + wide(time, bold) + (pow == "" ? 0 : gap + wide(pow, thin));
       // "Back to windows" stands at the side, because the page's own island is in the middle then
       var r = new Rectangle(back ? a.Right - (int)(w + 20 * z) : a.Left + (a.Width - (int)w) / 2, a.Top + (int)(16 * z), (int)w, (int)h); now = r;
       using (var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppPArgb)) {
-        using (var g = Graphics.FromImage(b)) using (var box = global::Dock.Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 19.5f * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(242, ControlPaint.Light(tint, .25f)), Color.FromArgb(242, tint), 90f)) using (var pen = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) using (var dim = new SolidBrush(Color.FromArgb(200, ink))) using (var inv = new SolidBrush(tint)) {
+        using (var g = Graphics.FromImage(b)) using (var box = global::Dock.Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 19.5f * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(242, ControlPaint.Light(tint, .25f)), Color.FromArgb(242, tint), 90f)) using (var pen = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) using (var dim = new SolidBrush(Color.FromArgb(200, ink))) {
           g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.FillPath(fill, box); g.DrawPath(pen, box); one.LineAlignment = StringAlignment.Center; float x = pad;
           if (msg) { g.DrawString(note.title, bold, soft, new RectangleF(pad, 9 * z, r.Width - pad * 2, 20 * z), one); g.DrawString(line, thin, dim, new RectangleF(pad, 29 * z, r.Width - pad * 2, 19 * z), one); }
           else if (back) g.DrawString("Back to windows", bold, soft, new RectangleF(pad, 0, r.Width, h), one);
           else {
             g.DrawString(time, bold, soft, new RectangleF(x, 0, r.Width, h), one); x += wide(time, bold) + gap;
-            if (n != "") { using (var c = global::Dock.Round(new RectangleF(x, (h - 20 * z) / 2, nw, 20 * z), 9.9f * z)) g.FillPath(soft, c); g.DrawString(n, thin, inv, new RectangleF(x + (nw - wide(n, thin)) / 2 + z, 0, r.Width, h), one); x += nw + gap; }
             if (pow != "") g.DrawString(pow, thin, soft, new RectangleF(x, 0, r.Width, h), one);
           }
         }

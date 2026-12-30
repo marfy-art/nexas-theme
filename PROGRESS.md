@@ -83,7 +83,7 @@ Eta asol, namuna na.
 
 - [ ] Desktop icon-er pichone video wallpaper
 - [ ] Router chhara laptop-er nijer Wi-Fi
-- [ ] Onno app-er notification island-e ana
+- [x] Onno app-er notification island-e ana
 - [ ] Glass-er speed ar memory, 8 GB RAM-er laptop-e
 
 ### 2. Asol Windows app
@@ -100,7 +100,7 @@ Eta asol, namuna na.
 - [x] Island-e shudhu Controls; gaan ar Wi-Fi list sekhanei
 - [x] Nijer chobi ba video wallpaper reload-er poreo thake
 - [x] Search theke Claude ba ChatGPT-ke proshno (nijer account, API key lage na)
-- [x] Onno app-er notification island-e
+- [x] Onno app-er notification island-e, ekta dekhay, baki gulo "See more"-e
 - [x] Window khola thakleo island ashe, shob screen-e: notification nije ashe, ba mouse upore nile
 - [x] Desktop file hide, ar right-click-e cut, copy, paste, rename, delete, properties, shathe Windows-er nijer menu
 - [x] Hotspot shudhu Share khulle on hoy, karon eta Bluetooth slow kore
