@@ -38,7 +38,8 @@ Files from the phone go to `Downloads/NEXUS`. Press **Change** in the Share wind
 - No phone gets in until you press Allow. You can remove a phone at any time
 - The laptop page works only on the laptop itself
 - Sharing stops after 30 quiet minutes
-- **Files are not encrypted on the way.** Use it on Wi-Fi you trust, not in a cafe or airport
+- **Encrypted when you scan the code.** On the laptop's own Wi-Fi the Wi-Fi password does it. Through a router the code carries a key, and files, names and texts are locked with it (ChaCha20-Poly1305)
+- **Not encrypted:** connecting with the PIN through a router. The page itself also comes over plain http, so someone who controls the router could change it. Do not use the router way in a cafe or airport
 
 ## Not done yet
 

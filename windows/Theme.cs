@@ -51,7 +51,7 @@ class Theme : Form {
   public Color Tint { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); int i = t.ToString().IndexOf('#'), c; return i > 0 && t.Length >= i + 7 && int.TryParse(t.ToString(i + 1, 6), System.Globalization.NumberStyles.HexNumber, null, out c) ? Color.FromArgb(255, Color.FromArgb(c)) : global::Dock.Tint; } }
   public Theme(string edgePath, string url, string profile, Screen on) {
     device = on.DeviceName;
-    Text = "NEXUS theme"; name = Path.GetFileNameWithoutExtension(edgePath); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); Bounds = Area();
+    Text = "NEXUS theme"; name = Path.GetFileNameWithoutExtension(edgePath); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); AutoScaleMode = AutoScaleMode.None; Bounds = Area();
     // Its own profile: the theme never mixes with, or hangs, the user's own Edge windows
     edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
     EndWithUs(edge); look.Tick += (s, e) => Tick(); look.Start();

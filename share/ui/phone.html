@@ -33,12 +33,17 @@ form.row{align-items:flex-end}
     <section class="glass row" id="getApp" hidden><div class="grow"><h2>NEXUS app</h2><p class="sm dim">One scan does everything, and sending goes on with the screen off. Android 10 or newer.</p></div><a class="btn min" href="/nexus.apk" download>Get it</a></section>
   </div>
 </main>
-<script src="common.js"></script>
+<script src="common.js"></script><script src="seal.js"></script>
 <script>
+// When the code came with a key, everything is locked with it: files, names, texts and answers.
+let key = null; try { if (sessionStorage.nexusKey) key = Seal.unb64(sessionStorage.nexusKey) } catch {}
+const unlock = (d, aad) => { if (!key) return d; const b = d.x && Seal.open(key, Seal.unb64(d.x), aad); if (!b) throw new Error('The answer did not come from the laptop.'); return JSON.parse(Seal.text(b)) }
+const PLAIN = /^\/api\/(join|ping|browser)$/
 const J = async (url, body, method = 'POST') => {
-  const r = await fetch(url, { method, body: body && JSON.stringify(body) }), d = await r.json().catch(() => ({}))
+  const locked = key && !PLAIN.test(url), aad = method + ' ' + url, s = JSON.stringify(body || {})
+  const r = await fetch(url, { method, body: locked ? Seal.close(key, s, aad) : body && s }), d = await r.json().catch(() => ({}))
   if (!r.ok) throw Object.assign(new Error(d.error || 'The laptop did not answer.'), { code: r.status, data: d })
-  return d
+  return locked && method !== 'DELETE' ? unlock(d, 'answer ' + aad) : d
 }
 const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
 const app = window.NexusApp, got = {} // the phone app, and what it has saved
@@ -52,15 +57,21 @@ function askPin(msg = '') {
   gate(`<h1>Type the PIN</h1><p class="dim">It is on the laptop, under the QR code. Or scan the code with your camera.</p><form id="pf" style="display:grid;gap:14px;justify-items:center"><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="6 digit PIN" required><p class="sm bad" role="alert">${esc(msg)}</p><button class="btn main">Connect</button></form>`)
   $('#pf').onsubmit = e => { e.preventDefault(); join({ pin: $('#pin').value }) }
 }
-async function join(key) {
-  try { await J('/api/join', { ...key, client }); listen() } catch (e) { e.code ? askPin(e.message) : lost() }
+async function join(how) {
+  try {
+    let next = null
+    if (how.token?.length === 43) { const k = Seal.unb64(how.token), salt = crypto.getRandomValues(new Uint8Array(12)); next = Seal.part(k, salt); how = { token: Seal.b64(Seal.part(k, 'nexus-token!').slice(0, 16)), salt: Seal.b64(salt) } }
+    await J('/api/join', { ...how, client })
+    key = next; try { key ? (sessionStorage.nexusKey = Seal.b64(key)) : sessionStorage.removeItem('nexusKey') } catch {}
+    listen()
+  } catch (e) { e.code ? askPin(e.message) : lost() }
 }
 function lost() { gate('<h1>Cannot reach the laptop</h1><p class="dim">Check that sharing is on and both devices use the same Wi-Fi.</p><button class="btn main" onclick="location.reload()">Try again</button>') }
 function ended() { close?.(); close = null; me = null; stopAll(); isle(); gate('<h1>Sharing has stopped</h1><p class="dim">Start it again on the laptop, then scan the new code.</p>') }
 function listen() {
   close?.()
   close = live('/api/events', {
-    data: show, bye: ended,
+    data: d => { let v; try { v = unlock(d, 'events') } catch { return } show(v) }, bye: ended,
     line: ok => { if (linked !== ok) { linked = ok; isle(); if (ok) wake() } if (!ok) check() },
   })
 }
@@ -86,7 +97,28 @@ function show(v) {
 }
 $('#outs').onclick = async e => {
   const a = e.target.closest('[data-f]'); if (a && app) { e.preventDefault(); const g = got[a.dataset.f]; if (!g || g.p < 0 || g.p === 100) app.save(a.dataset.f, a.download); return }
+  if (a && key) { e.preventDefault(); const f = me.out.find(f => f.id === a.dataset.f), g = got[a.dataset.f]; if (f && (!g || g.p < 0 || g.p === 100)) fetchLocked(f); return }
   const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
+
+// A locked file comes in pieces, is opened here, and is then saved like a normal download
+async function fetchLocked(f) {
+  const step = 4 << 20, n = Math.max(1, Math.ceil(f.size / step)), parts = Array(n); let next = 0, ready = 0, dead = false
+  const tell = (p, error) => nexusSaved({ id: f.id, p, error }), lane = async () => {
+    for (let i; !dead && (i = next++) < n;) for (let t = 0; ; t++) try {
+      const u = `/f/${f.id}?at=${i * step}`, r = await fetch(u)
+      if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'Not saved.'), { code: r.status })
+      const b = Seal.open(key, await r.arrayBuffer(), 'answer GET ' + u); if (!b) throw new Error('Not saved. The connection was disturbed.')
+      parts[i] = new Blob([b]); tell(Math.min(99, Math.floor(++ready / n * 100))); break
+    } catch (e) { if (e.code || t > 6) { dead = true; throw e } await nap(500 * (t + 1)) }
+  }
+  tell(0); screenOn(true)
+  try {
+    await Promise.all([lane(), lane()])
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' })); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120e3)
+    tell(100)
+  } catch (e) { tell(-1, e.message) }
+  if (!running) screenOn(false)
+}
 
 /* ----- inside the NEXUS app the phone itself moves the files, so it goes on with the screen off ----- */
 function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? 'Try again' : g.p < 100 ? `Saving ${g.p}%` : 'Saved' }
@@ -131,10 +163,12 @@ function piece(q, url, buf, onSent) {
   return new Promise((ok, no) => {
     const x = new XMLHttpRequest(); q.xhrs.add(x)
     let t; const alive = () => { clearTimeout(t); t = setTimeout(() => x.abort(), 15e3) }
+    const aad = 'PUT ' + url; if (key) buf = Seal.close(key, buf, aad)
     x.open('PUT', url); x.upload.onprogress = e => { alive(); onSent(e.loaded) }
     x.onloadend = () => {
       clearTimeout(t); q.xhrs.delete(x)
       let d = {}; try { d = JSON.parse(x.responseText) } catch {}
+      if (x.status === 200) try { d = unlock(d, 'answer ' + aad) } catch { return no(new Error('Connection lost')) }
       x.status === 200 ? ok(d) : no(Object.assign(new Error(d.error || 'Connection lost'), { code: x.status }))
     }
     alive(); x.send(buf)
@@ -157,10 +191,10 @@ async function pieces(q, s, good) {
       const [a, b] = t
       let buf
       try { buf = await f.slice(a, b).arrayBuffer() } catch { throw Object.assign(new Error('The phone could not read this file. Pick it again.'), { code: 1 }) }
-      const c = crc32(buf); if (bad || q.state === 'stopped') return
+      const c = key ? 0 : crc32(buf); if (bad || q.state === 'stopped') return
       const t0 = Date.now()
       try {
-        const r = await piece(q, `/api/up/${s.id}?at=${a}&crc=${c}`, buf, n => { going.set(a, n); count() })
+        const r = await piece(q, `/api/up/${s.id}?at=${a}&crc=${c}`, buf, n => { going.set(a, Math.min(n, b - a)); count() })
         saved += b - a; if (r.done) end = r
       } finally { going.delete(a) }
       const ms = Date.now() - t0
@@ -197,7 +231,7 @@ async function send(q) {
   let wait = 500
   while (q.state !== 'stopped') try {
     let s = await J('/api/up', { name: f.name, dir: q.dir, size: f.size, mtime: f.lastModified, job: q.id })
-    if (q.state === 'stopped') { if (s.id) J('/api/up/' + s.id, null, 'DELETE').catch(() => {}); return }
+    if (q.state === 'stopped') { if (s.id) J('/api/up/' + s.id, 0, 'DELETE').catch(() => {}); return }
     q.up = s.id; q.state = 'send'
     if (!s.done) { s = await pieces(q, s, () => (wait = 500)); if (q.state === 'stopped') return; if (!s) continue }
     q.state = 'done'; q.sent = f.size; q.saved = s.saved; if (Date.now() - (sent.at || 0) > 900) { sent.at = Date.now(); toss(); sent() } draw(); return
@@ -214,7 +248,7 @@ async function run() {
   for (let q; (q = Q.find(q => q.state === 'wait' && !q.app));) { q.state = 'send'; q.tries = 0; draw(); await send(q) }
   running = false; screenOn(false); draw()
 }
-function stopOne(q) { if (q.app) return app.cancel(q.id); q.state = 'stopped'; cut(q); if (q.up) fetch('/api/up/' + q.up, { method: 'DELETE' }).catch(() => {}); wake(); draw() }
+function stopOne(q) { if (q.app) return app.cancel(q.id); q.state = 'stopped'; cut(q); if (q.up) J('/api/up/' + q.up, 0, 'DELETE').catch(() => {}); wake(); draw() }
 function stopAll() { for (const q of Q) if (!q.app && /wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; cut(q) } wake(); draw() }
 const SAY = { wait: 'Waiting', done: 'Saved on the laptop', stopped: 'Cancelled', again: 'Connection lost. Trying again…' }
 let hist = []
@@ -274,7 +308,7 @@ $('#say').onsubmit = async e => {
 }
 if (app) { JSON.parse(app.list()).forEach(nexusFile); $('#keep').textContent = 'You can turn the screen off. NEXUS goes on sending.' } else if (/Android/.test(navigator.userAgent) && !tiny) $('#getApp').hidden = false
 if (location.search === '?leave') gate('<h1>Now scan the code on the laptop</h1><p class="dim">Stay on this Wi-Fi. This window can close by itself.</p>')
-else if (token) join({ token }); else J('/api/ping').then(listen, e => (e.code ? askPin() : lost()))
+else if (token) join({ token }); else J('/api/ping').then(r => (r.locked && !key ? askPin('Scan the code on the laptop once more.') : (r.locked || (key = null), listen())), e => (e.code ? askPin() : lost()))
 </script>
 </body>
 </html>

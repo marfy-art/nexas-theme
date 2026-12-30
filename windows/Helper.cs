@@ -28,6 +28,7 @@ static class Helper {
   static string last = ""; static int bri = -1, turn; static List<object> notes; static IReadOnlyList<Radio> radios; static GlobalSystemMediaTransportControlsSessionManager media;
 
   [MTAThread] static void Main() {
+    Dpi.Aware();
     var utf = new UTF8Encoding(false); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf) { AutoFlush = true }); Console.SetIn(new StreamReader(Console.OpenStandardInput(), utf));
     Try(() => { Get(Radio.RequestAccessAsync(), 4000); radios = Get(Radio.GetRadiosAsync(), 4000); }); Try(() => media = Get(GlobalSystemMediaTransportControlsSessionManager.RequestAsync(), 4000));
     using (new Timer(_ => Tell(), null, 0, 1000)) { string l; while ((l = Console.In.ReadLine()) != null) { var p = l.Split('\t'); if (p.Length > 2) { var q = p; var t = new Thread(() => Reply(q)) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start(); continue; } lock (gate) Try(() => Do(p[0], p.Length > 1 ? p[1] : "")); Tell(); } } // ends together with the server
@@ -57,7 +58,7 @@ static class Helper {
       Try(() => { foreach (var r in radios) if (r.Kind == RadioKind.WiFi) s["wifi"] = r.State == RadioState.On; else if (r.Kind == RadioKind.Bluetooth) s["bt"] = r.State == RadioState.On; });
       Try(() => { var c = media.GetCurrentSession(); if (c == null) return; var i = Get(c.TryGetMediaPropertiesAsync(), 800); if (string.IsNullOrEmpty(i.Title)) return; var t = c.GetTimelineProperties(); bool on = c.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var at = t.Position; if (on && t.LastUpdatedTime.Year > 2000) at += DateTimeOffset.Now - t.LastUpdatedTime; s["song"] = new { title = i.Title, artist = i.Artist ?? "", on = on, at = Math.Max(0, (int)Math.Min(at.TotalSeconds, t.EndTime.TotalSeconds)), len = (int)t.EndTime.TotalSeconds }; });
-      Try(() => notes = Notes.Read()); if (notes != null) s["notes"] = notes; s["wins"] = Open(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
+      Try(() => notes = Notes.Read()); if (notes != null) s["notes"] = notes; s["wins"] = Open(); s["cover"] = Wins.Covered(); string now = json.Serialize(s); if (now != last) { last = now; Out(now); }
     } finally { Monitor.Exit(gate); }
   }
   static IVolume Vol() { IDevice d; ((IDeviceEnum)new DeviceEnum()).GetDefault(0, 1, out d); var id = typeof(IVolume).GUID; object o; d.Activate(ref id, 23, IntPtr.Zero, out o); return (IVolume)o; }

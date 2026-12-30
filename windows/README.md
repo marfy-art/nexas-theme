@@ -10,6 +10,8 @@ Double-click `NEXUS.exe`. NEXUS takes the place of the desktop on every screen: 
 - Notifications from all apps come out of the island. Dismissing one there also removes it in Windows.
 - When a window covers the island, a new notification still comes out over the window. Touch the middle of the top edge with the mouse to see the island; click it to bring the desktop to the front. **Always show the island over windows** is in the menu of the NEXUS icon.
 - While the theme is on, Windows' own popup in the corner is moved off the screen, because the island shows the same message. **Also show the Windows popups in the corner** in the menu of the NEXUS icon brings it back. This works when Windows is in English.
+- **Ctrl+Alt+A** opens a field for a question to Claude or ChatGPT. Tab changes who answers. The answer opens in your browser.
+- When a window covers a whole screen, the wallpaper video and the animations on that screen stop.
 - Phone sharing, and the laptop's own Wi-Fi with it, starts when you open Share. It stops after 6 minutes if no phone joins, because it can slow Bluetooth down.
 - `NEXUS-helper.exe` does that part. It runs only while the theme is shown.
 - Keep it in this folder: it uses `../share`. It needs Node.js, and Microsoft Edge draws the theme.

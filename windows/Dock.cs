@@ -65,7 +65,7 @@ class Dock : Form {
   /* ---------- one screen ---------- */
   readonly string device; readonly Timer move = new Timer { Interval = 40 }; readonly ToolTip tip = new ToolTip { ShowAlways = true }; readonly float z; double part = 1; int over = -1, wait, slow; bool free = true;
   Rectangle Area { get { var s = Screen.AllScreens.FirstOrDefault(x => x.DeviceName == device) ?? Screen.PrimaryScreen; return s.Bounds; } }
-  Dock(Screen s) { device = s.DeviceName; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "NEXUS taskbar"; using (var g = CreateGraphics()) z = g.DpiX / 96f; Place(); move.Tick += (a, b) => Step(); move.Start(); }
+  Dock(Screen s) { device = s.DeviceName; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "NEXUS taskbar"; z = Dpi.Of(s); AutoScaleMode = AutoScaleMode.None; Place(); move.Tick += (a, b) => Step(); move.Start(); }
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x80000 | 0x8 | 0x08000000; return p; } } // no Alt+Tab, see-through, on top, never takes the keyboard
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override void OnShown(EventArgs e) { base.OnShown(e); Draw(); }

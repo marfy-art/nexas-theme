@@ -20,14 +20,12 @@ static class Nexus {
   static NotifyIcon tray; static Process server; static bool leaving; static readonly System.Collections.Generic.List<Theme> themes = new System.Collections.Generic.List<Theme>(); static bool on; static string screens; static DateTime shown; static string root, last = "";
   [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
 
-  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-
   [STAThread] static void Main(string[] args) {
     if (args.Length > 1 && args[0] == "--guard") { Bar.Guard(int.Parse(args[1]), Once); return; }
     if (args.Length > 0 && args[0] == "--restore") { Bar.Guard(0, Once); return; }
     bool first; using (new Mutex(true, Once, out first)) using (var call = new EventWaitHandle(false, EventResetMode.AutoReset, Once + "-show")) {
       if (!first) { call.Set(); return; } // already running: that one shows the theme
-      SetProcessDPIAware(); Application.EnableVisualStyles();
+      Dpi.Aware(); Application.EnableVisualStyles();
       root = Path.GetDirectoryName(Application.ExecutablePath);
       string app = Path.Combine(root, "..", "share", "server.mjs"); if (!File.Exists(app)) app = Path.Combine(root, "share", "server.mjs");
       if (!File.Exists(app)) { Say("The share folder is missing next to NEXUS.exe."); return; }
@@ -37,11 +35,11 @@ static class Nexus {
       var ui = new Control(); ui.CreateControl(); var h = ui.Handle; ThreadPool.RegisterWaitForSingleObject(call, (o, t) => ui.BeginInvoke((Action)Show), null, -1, false);
       if (Array.IndexOf(args, "--quiet") < 0) Show();
       var see = new System.Windows.Forms.Timer { Interval = 2500 }; see.Tick += (s, e) => Watch(); see.Start();
-      Application.Run(); tray.Visible = false;
+      Ask.Listen(); Application.Run(); Ask.Stop(); tray.Visible = false;
     }
   }
   static ContextMenuStrip Menu() {
-    var m = new ContextMenuStrip(); var show = new ToolStripMenuItem("NEXUS theme on the desktop"); show.Click += (s, e) => { if (!on) Show(); else Off(); }; m.Items.Add(show); var bar = new ToolStripMenuItem("Use the NEXUS taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (on) { Off(); Show(); } }; m.Items.Add(bar); var peek = new ToolStripMenuItem("Show the Windows taskbar for 15 seconds"); peek.Click += (s, e) => Bar.Peek(); m.Items.Add(peek); var top = new ToolStripMenuItem("Always show the island over windows"); top.Click += (s, e) => Isle.Always = !Isle.Always; m.Items.Add(top); var pop = new ToolStripMenuItem("Also show the Windows popups in the corner"); pop.Click += (s, e) => Isle.Popups = !Isle.Popups; m.Items.Add(pop); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
+    var m = new ContextMenuStrip(); var show = new ToolStripMenuItem("NEXUS theme on the desktop"); show.Click += (s, e) => { if (!on) Show(); else Off(); }; m.Items.Add(show); var bar = new ToolStripMenuItem("Use the NEXUS taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (on) { Off(); Show(); } }; m.Items.Add(bar); var peek = new ToolStripMenuItem("Show the Windows taskbar for 15 seconds"); peek.Click += (s, e) => Bar.Peek(); m.Items.Add(peek); var top = new ToolStripMenuItem("Always show the island over windows"); top.Click += (s, e) => Isle.Always = !Isle.Always; m.Items.Add(top); var pop = new ToolStripMenuItem("Also show the Windows popups in the corner"); pop.Click += (s, e) => Isle.Popups = !Isle.Popups; m.Items.Add(pop); m.Items.Add("Ask Claude or ChatGPT (Ctrl+Alt+A)", null, (s, e) => global::Ask.Open()); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
     var auto = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
     auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("NEXUS", false); };
     m.Opening += (s, e) => { show.Checked = on; top.Checked = Isle.Always; pop.Checked = Isle.Popups; peek.Enabled = on && Bar.Wanted; bar.Checked = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
@@ -55,15 +53,15 @@ static class Nexus {
     for (int i = 0; i < 60; i++) { if (Hello()) return true; if (server.HasExited) break; Thread.Sleep(250); }
     Say("NEXUS did not start." + (last == "" ? "" : "\n\n" + last)); try { if (!server.HasExited) server.Kill(); } catch (InvalidOperationException) { } return false;
   }
-  static HttpWebRequest Ask(string p, int ms) { var r = (HttpWebRequest)WebRequest.Create(Desk + p); r.Timeout = ms; r.Proxy = null; return r; }
-  static bool Hello() { try { using (var a = Ask("api/hello", 900).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd().Contains("nexus-share"); } catch (WebException) { return false; } }
-  internal static string Get(string p) { using (var a = Ask(p, 3000).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd(); }
-  internal static void Post(string what, int ms, string body = "{}") { try { var r = Ask("api/" + what, ms); r.Method = "POST"; r.Headers["x-nexus"] = "1"; var b = System.Text.Encoding.UTF8.GetBytes(body); r.ContentLength = b.Length; using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length); r.GetResponse().Close(); } catch (WebException) { } }
-  static string Screens() { return string.Join("|", Array.ConvertAll(Screen.AllScreens, s => s.DeviceName + s.Bounds)); }
+  static HttpWebRequest Req(string p, int ms) { var r = (HttpWebRequest)WebRequest.Create(Desk + p); r.Timeout = ms; r.Proxy = null; return r; }
+  static bool Hello() { try { using (var a = Req("api/hello", 900).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd().Contains("nexus-share"); } catch (WebException) { return false; } }
+  internal static string Get(string p) { using (var a = Req(p, 3000).GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) return t.ReadToEnd(); }
+  internal static void Post(string what, int ms, string body = "{}") { try { var r = Req("api/" + what, ms); r.Method = "POST"; r.Headers["x-nexus"] = "1"; var b = System.Text.Encoding.UTF8.GetBytes(body); r.ContentLength = b.Length; using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length); r.GetResponse().Close(); } catch (WebException) { } }
+  static string Screens() { return string.Join("|", Array.ConvertAll(Screen.AllScreens, s => s.DeviceName + s.Bounds + Dpi.Of(s))); }
   static void Show() {
     if (on) return;
     if (Theme.Edge() == null) { Window(); return; } // the theme is drawn by Edge
-    on = true; shown = DateTime.Now; screens = Screens(); var l = new System.Collections.Generic.List<Screen>(Screen.AllScreens); l.Sort((a, b) => b.Primary.CompareTo(a.Primary)); Next(l, 0);
+    on = true; shown = DateTime.Now; screens = Screens(); var l = Wins.Screens(); Next(l, 0);
     Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Open(l); }
     Isle.Open(l, d => themes.Find(t => t.Device == d));
   }

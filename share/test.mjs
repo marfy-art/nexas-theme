@@ -19,9 +19,10 @@ const here = path.dirname(fileURLToPath(import.meta.url)), DIR = fs.mkdtempSync(
 const PICK = path.join(DIR, 'ছবি folder')
 const PP = 20000 + (process.pid % 12000) * 2, DP = PP + 1, P = `http://127.0.0.1:${PP}`, D = `http://127.0.0.1:${DP}`
 const wait = ms => new Promise(r => setTimeout(r, ms))
+const MASTER = crypto.randomBytes(32)
 let child
 async function boot() {
-  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_APPS: 'fake', NEXUS_DESKTOP: path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui'), NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
+  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_KEY: MASTER.toString('base64url'), NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_APPS: 'fake', NEXUS_DESKTOP: path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui'), NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
   for (let i = 0; i < 50; i++) { try { await fetch(D + '/api/hello'); return } catch { await wait(100) } }
   throw new Error('server did not start')
 }
@@ -228,6 +229,24 @@ test('right-click on the desktop: ids only, safe names, only from the laptop pag
   for (const b of [{ do: 'copy', ids: [id] }, { do: 'props', ids: [id] }, { do: 'paste' }, { do: 'rename', ids: [id], name: 'phone.html' }]) assert.equal((await desk('file', b)).status, 200, b.do)
   for (const b of [{ do: 'delete', ids: [] }, { do: 'delete', ids: ['C:\\Windows'] }, { do: 'delete', ids: 'x' }, { do: 'format', ids: [id] }, { do: 'rename', ids: [id], name: '..\\x' }, { do: 'rename', ids: [id], name: 'a/b' }, { do: 'rename', ids: [id], name: 'nul.txt' }, { do: 'rename', ids: [id], name: other }]) assert.equal((await desk('file', b)).status, 409, JSON.stringify(b))
   assert.equal((await fetch(D + '/api/file', { method: 'POST', body: '{"do":"paste"}' })).status, 403, 'other websites cannot'); assert.equal((await fetch(P + '/api/file', { method: 'POST', body: '{}' })).status, 401, 'phones cannot')
+})
+test('through a router: locked with the key from the code', async () => {
+  const seal = await import('./seal.mjs'), Seal = new Function(fs.readFileSync(path.join(here, 'ui', 'seal.js'), 'utf8') + ';return Seal')()
+  for (const n of [0, 1, 15, 16, 63, 64, 65, 5000]) { const k = crypto.randomBytes(32), d = crypto.randomBytes(n); assert.deepEqual(seal.open(k, Buffer.from(Seal.close(new Uint8Array(k), d, 'x')), 'x'), d); assert.deepEqual(Buffer.from(Seal.open(new Uint8Array(k), seal.close(k, d, 'x'), 'x')), d); assert.equal(seal.open(k, seal.close(k, d, 'x'), 'y'), null) }
+  const salt = crypto.randomBytes(12), key = seal.part(MASTER, salt), proof = seal.part(MASTER, seal.TOKEN).subarray(0, 16).toString('base64url')
+  const r = await fetch(P + '/api/join', { method: 'POST', body: JSON.stringify({ token: proof, salt: salt.toString('base64url'), client: 'locked' }) }); assert.equal(r.status, 200); const nx = r.headers.get('set-cookie').split(';')[0]
+  for (const d of (await state()).devs) if (d.status === 'wait') await desk('allow', { id: d.id })
+  assert.ok((await state()).devs.some(d => d.safe))
+  const send = (url, method, data, extra = {}) => { const aad = method + ' ' + url, box = extra.box || seal.close(key, data, aad); return fetch(P + url, { method, headers: { cookie: nx }, body: box }) }
+  const read = async (r, aad) => JSON.parse(seal.open(key, Buffer.from((await r.json()).x, 'base64url'), 'answer ' + aad))
+  assert.equal((await fetch(P + '/api/up', { method: 'POST', headers: { cookie: nx }, body: '{"name":"x","size":1}' })).status, 403, 'a stolen cookie is not enough')
+  const buf = crypto.randomBytes(5 << 20), up = await read(await send('/api/up', 'POST', JSON.stringify({ name: 'locked.bin', size: buf.length, mtime: 1, job: 'l1' })), 'POST /api/up'); let end
+  for (const at of [0, 4 << 20]) { const u = `/api/up/${up.id}?at=${at}&crc=0`, a = await send(u, 'PUT', buf.subarray(at, at + (4 << 20))); assert.equal(a.status, 200); end = await read(a, 'PUT ' + u) }
+  assert.ok(end.done && fs.readFileSync(path.join((await state()).folder, end.saved)).equals(buf))
+  const box = seal.close(key, JSON.stringify({ text: 'only once' }), 'POST /api/text'); assert.equal((await send('/api/text', 'POST', '', { box })).status, 200); assert.equal((await send('/api/text', 'POST', '', { box })).status, 403, 'sent again by someone else')
+  await fetch(D + '/api/out?name=back.bin', { method: 'POST', headers: { 'x-nexus': '1' }, body: buf }); const f = (await state()).out.find(o => o.name === 'back.bin'), got = []
+  for (const at of [0, 4 << 20]) { const u = `/f/${f.id}?at=${at}`; got.push(seal.open(key, Buffer.from(await (await fetch(P + u, { headers: { cookie: nx } })).arrayBuffer()), 'answer GET ' + u)) }
+  assert.ok(Buffer.concat(got).equals(buf)); await desk('unshare', { id: f.id })
 })
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)

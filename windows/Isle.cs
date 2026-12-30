@@ -47,7 +47,7 @@ class Isle : Form {
 
   /* ---------- one screen ---------- */
   readonly string device; readonly Func<string, Theme> theme; readonly System.Windows.Forms.Timer move = new System.Windows.Forms.Timer { Interval = 40 }; readonly float z; double part; int wait, slow; bool covered, full, mine; IntPtr before; string sign = ""; Rectangle now;
-  Isle(Screen s, Func<string, Theme> t) { device = s.DeviceName; theme = t; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "NEXUS island"; Bounds = new Rectangle(s.Bounds.X + s.Bounds.Width / 2, s.Bounds.Y - 200, 10, 10); using (var g = CreateGraphics()) z = g.DpiX / 96f; move.Tick += (a, b) => Step(); move.Start(); }
+  Isle(Screen s, Func<string, Theme> t) { device = s.DeviceName; theme = t; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "NEXUS island"; Bounds = new Rectangle(s.Bounds.X + s.Bounds.Width / 2, s.Bounds.Y - 200, 10, 10); z = Dpi.Of(s); AutoScaleMode = AutoScaleMode.None; move.Tick += (a, b) => Step(); move.Start(); }
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x80000 | 0x8 | 0x08000000; return p; } }
   protected override bool ShowWithoutActivation { get { return true; } }
   Rectangle Area { get { var s = Screen.AllScreens.FirstOrDefault(x => x.DeviceName == device) ?? Screen.PrimaryScreen; return s.Bounds; } }

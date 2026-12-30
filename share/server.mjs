@@ -17,6 +17,7 @@ import { openPortal } from './portal.mjs'
 import { apps, canApps, desktopDo, desktopItems, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
 import { join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
+import * as seal from './seal.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
 if (!zlib.crc32) { console.error('NEXUS share needs Node.js 20.15 or newer (22.2 or newer on version 22).'); process.exit(1) }
@@ -34,7 +35,7 @@ const id = (n = 16) => crypto.randomBytes(n).toString('base64url')
 const digits = n => String(crypto.randomInt(10 ** n)).padStart(n, '0')
 const same = (a, b) => { const h = x => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)) }
 
-const S = { on: false, token: '', pin: '', bad: 0, port: 0, ip: '', pick: '', ips: [], devs: new Map(), items: [], out: [], used: Date.now(), note: '' }
+const S = { on: false, token: '', key: null, proof: '', pin: '', bad: 0, port: 0, ip: '', pick: '', ips: [], devs: new Map(), items: [], out: [], used: Date.now(), note: '' }
 // The laptop's own Wi-Fi. allow: null = not asked yet, true = switch it on together with sharing
 const H = { can: false, allow: null, state: 'off', ssid: '', pass: '', qr: '', ip: '', why: '', ours: false, since: 0, joined: false }
 const ups = new Map()   // partial uploads by key
@@ -45,10 +46,13 @@ let phoneServer = null
 /* ---------- state sent to the pages ---------- */
 const online = d => Date.now() - d.seen < 14e3
 const link = () => (S.on && S.ip ? `http://${S.ip}:${S.port}` : '')
+// Through a router the code also carries a key, and everything is locked with it. The laptop's own Wi-Fi is already locked by its password, so there it stays at full speed.
+const onOwn = ip => !!H.ip && String(ip).replace('::ffff:', '').startsWith(H.ip.replace(/\d+$/, ''))
+const secret = () => (S.ip === H.ip ? S.token : S.key.toString('base64url'))
 const deskView = () => ({
   on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note,
-  hotspot: { can: H.can, allow: H.allow, state: H.state, ip: H.ip, why: H.why, joined: H.joined, ...(H.state === 'on' && { ssid: H.ssid, pass: H.pass, qr: H.qr }) }, qr: S.on && S.ip ? qrSvg(`${link()}/#${S.token}`) : '',
-  devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d) })),
+  hotspot: { can: H.can, allow: H.allow, state: H.state, ip: H.ip, why: H.why, joined: H.joined, ...(H.state === 'on' && { ssid: H.ssid, pass: H.pass, qr: H.qr }) }, qr: S.on && S.ip ? qrSvg(`${link()}/#${secret()}`) : '',
+  devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d), safe: !!d.key || onOwn(d.addr) })),
   out: S.out.map(({ id, name, size }) => ({ id, name, size })),
   items: S.items.slice(-60).map(({ id, dir, kind, name, text, size, live, speed, state, dev, quiet, saved }) => ({ pic: !!saved && PIC.test(name) && size < 40e6, id, dir, kind, name, text, size, live, speed, dev, state: state === 'active' && quiet >= 5 ? 'paused' : state })),
 })
@@ -58,13 +62,15 @@ const phoneView = d => ({
   texts: d.status === 'ok' ? S.items.filter(i => i.kind === 'text' && i.dir === 'out').map(({ id, text }) => ({ id, text })) : [],
 })
 const put = (res, data) => res.write(`data: ${JSON.stringify(data)}\n\n`)
+const lock = (d, data, aad) => (d.key ? { x: seal.close(d.key, JSON.stringify(data), aad).toString('base64url') } : data)
+const phoneFeed = d => lock(d, phoneView(d), 'events')
 let due = null
 function push() {
   due ??= setTimeout(() => {
     due = null
     const v = deskView()
     for (const r of desks) put(r, v)
-    for (const d of S.devs.values()) for (const r of d.sse) put(r, phoneView(d))
+    for (const d of S.devs.values()) for (const r of d.sse) put(r, phoneFeed(d))
   }, 120)
 }
 function events(req, res, set, first) {
@@ -181,7 +187,7 @@ async function body(req, max = 256 << 10) {
   if (!o || typeof o !== 'object') throw new Bad(400, 'Bad request.')
   return o
 }
-const PAGES = { 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'common.js': 'text/javascript', 'zip.js': 'text/javascript' }
+const PAGES = { 'seal.js': 'text/javascript', 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'common.js': 'text/javascript', 'zip.js': 'text/javascript' }
 async function page(res, f) {
   const data = await fsp.readFile(path.join(UI, f))
   res.writeHead(200, { 'content-type': PAGES[f] + '; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" })
@@ -307,10 +313,10 @@ const finish = u => (u.fin ??= (async () => {
   Object.assign(u.item, { state: 'done', saved: p, live: u.size, name: u.dir ? u.dir + '/' + saved : saved, speed: 0 }); push()
   return saved
 })())
-async function writeChunk(req, d, key, q) {
+async function writeChunk(req, d, key, q, aad) {
   let u = ups.get(key)
   if (!u || u.dev !== d.id || !u.item) throw new Bad(410, 'This transfer was stopped on the laptop.')
-  const at = +q.get('at'), crc = +q.get('crc'), len = +req.headers['content-length'], end = at + len
+  const at = +q.get('at'), crc = +q.get('crc'), wire = +req.headers['content-length'], len = d.key ? wire - 28 : wire, end = at + len
   if (!(at >= 0 && len > 0 && len <= CHUNK && end <= u.size)) throw new Bad(400, 'Bad piece.')
   for (let old; (old = [...u.reqs].find(r => r.at < end && at < r.end));) { old.req.destroy(); await old.idle } // the old line is dead, the new one wins
   if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
@@ -321,14 +327,15 @@ async function writeChunk(req, d, key, q) {
   req.setTimeout(20e3, () => req.destroy())
   u.item.state = 'active'
   try {
-    const buf = Buffer.allocUnsafe(len) // checked in memory first, then written in one go
+    let n = 0, buf = Buffer.allocUnsafe(wire) // checked in memory first, then written in one go
     for await (const c of req) {
-      if (r.got + c.length > len) throw new Bad(400, 'Bad piece.')
-      c.copy(buf, r.got); r.got += c.length; u.item.live = liveOf(u)
+      if (n + c.length > wire) throw new Bad(400, 'Bad piece.')
+      c.copy(buf, n); n += c.length; r.got = Math.min(n, len); u.item.live = liveOf(u)
     }
     if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
-    if (r.got !== len) throw new Bad(400, 'The piece was cut short.')
-    if (zlib.crc32(buf) !== crc) throw new Bad(422, 'A piece arrived damaged.', { offset: u.offset })
+    if (n !== wire) throw new Bad(400, 'The piece was cut short.')
+    if (d.key) { buf = seal.open(d.key, buf, aad); if (!buf) throw new Bad(422, 'A piece arrived damaged.', { offset: u.offset }) }
+    else if (zlib.crc32(buf) !== crc) throw new Bad(422, 'A piece arrived damaged.', { offset: u.offset })
     for (let o = 0; o < len;) o += (await u.fh.write(buf, o, len - o, at + o)).bytesWritten
     if (u.gone) throw new Bad(410, 'This transfer was stopped on the laptop.')
     r.got = 0; u.have.push([at, end]); u.have.sort((a, b) => a[0] - b[0])
@@ -376,6 +383,20 @@ async function sendFile(req, res, d, f) {
   } catch (e) { if (it.run === res) it.state = 'paused'; if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw e } finally { if (it.run === res) it.speed = 0; push() }
 }
 
+// The same for a locked line: the page asks for one piece at a time and puts them together.
+async function sendPiece(req, res, d, f, at, aad) {
+  const st = await fsp.stat(f.path).catch(() => { throw new Bad(404, 'This file is no longer shared.') })
+  if (!Number.isSafeInteger(at) || at < 0 || at > st.size) throw new Bad(400, 'Bad piece.')
+  const h = await fsp.open(f.path), buf = Buffer.alloc(Math.min(CHUNK, st.size - at)); let n = 0
+  try { for (let r; n < buf.length && (r = (await h.read(buf, n, buf.length - n, at + n)).bytesRead); ) n += r } finally { await h.close() }
+  if (n !== buf.length) throw new Bad(409, 'This file changed on the laptop. Try again.')
+  const tag = d.id + f.id; let it = S.items.findLast(i => i.tag === tag && i.state !== 'done')
+  if (!it) it = add({ dir: 'out', kind: 'file', name: f.name, size: st.size, dev: d.name, tag, last: at })
+  it.live = Math.max(at ? it.live : 0, at + n); it.state = it.live >= st.size ? 'done' : 'active'; it.speed = it.state === 'done' ? 0 : it.speed; push()
+  const box = seal.close(d.key, buf, 'answer ' + aad)
+  res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': box.length, 'cache-control': 'no-store' }); res.end(box)
+}
+
 /* ---------- phone side ---------- */
 const cookieDev = req => { const c = /(?:^|;\s*)nx=([\w-]{20,60})/.exec(req.headers.cookie || ''); return c && S.devs.get(c[1]) }
 // The small sign-in window phones open after joining a Wi-Fi. A real browser needs that Wi-Fi to count as working, so it is let go.
@@ -390,16 +411,18 @@ async function phone(req, res, url) {
     return json(res, { ok: true })
   }
   if (m === 'GET' && (p === '/' || p === '/phone.html')) return page(res, 'phone.html')
-  if (m === 'GET' && (p === '/look.css' || p === '/common.js')) return page(res, p.slice(1))
+  if (m === 'GET' && (p === '/look.css' || p === '/common.js' || p === '/seal.js')) return page(res, p.slice(1))
   if (m === 'GET' && p === '/nexus.apk') { // the phone app, made by android/build.mjs
     const data = await fsp.readFile(path.join(UI, 'nexus.apk')).catch(() => { throw new Bad(404, 'The app is not on this laptop.') })
     res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-length': data.length, 'content-disposition': 'attachment; filename="nexus.apk"' })
     return res.end(data)
   }
   if (p === '/api/join' && m === 'POST') {
-    const b = await body(req), old = cookieDev(req)
-    if (old && old.status === 'ok') { old.seen = Date.now(); return json(res, { ok: true }) }
-    if (b.token ? !same(b.token, S.token) : !same(b.pin, S.pin)) {
+    const b = await body(req), old = cookieDev(req), locked = !!b.token && same(b.token, S.proof), salt = locked && typeof b.salt === 'string' ? Buffer.from(b.salt, 'base64url') : null
+    if (locked && salt?.length !== 12) throw new Bad(400, 'Bad request.')
+    const key = locked ? seal.part(S.key, salt) : null
+    if (old?.status === 'ok' && (locked || !old.key)) { old.seen = Date.now(); if (key) { old.key = key; old.used = new Set(); for (const r of old.sse) r.end() } return json(res, { ok: true }) }
+    if (!locked && (b.token ? !same(b.token, S.token) : !same(b.pin, S.pin))) {
       if (!b.token && ++S.bad >= 5) { S.bad = 0; S.pin = digits(6); push() }
       await new Promise(r => setTimeout(r, 600))
       throw new Bad(403, b.token ? 'This link has expired. Scan the new code on the laptop.' : 'That PIN is not right. Check the laptop screen.')
@@ -407,24 +430,33 @@ async function phone(req, res, url) {
     const client = String(b.client || id()).slice(0, 60)
     for (const [k, d] of S.devs) if (d.client === client && d.status !== 'ok') S.devs.delete(k)
     if ([...S.devs.values()].filter(d => d.status === 'wait' && online(d)).length >= 5) throw new Bad(429, 'Too many phones are waiting. Try again in a moment.')
-    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', addr: req.socket.remoteAddress, window: inWindow(req), code: digits(2), sse: new Set(), seen: Date.now() }
+    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', addr: req.socket.remoteAddress, window: inWindow(req), code: digits(2), sse: new Set(), seen: Date.now(), key, used: new Set() }
     S.devs.set(secret, d); S.used = Date.now(); push()
     return json(res, { ok: true }, 200, { 'set-cookie': `nx=${secret}; HttpOnly; SameSite=Lax; Path=/` })
   }
   const d = cookieDev(req)
   if (!d) throw new Bad(401, 'Connect this phone first.')
   d.seen = Date.now()
-  if (p === '/api/events' && m === 'GET') return events(req, res, d.sse, phoneView(d))
-  if (p === '/api/ping' && m === 'POST') return json(res, { ok: true })
+  if (p === '/api/events' && m === 'GET') return events(req, res, d.sse, phoneFeed(d))
+  if (p === '/api/ping' && m === 'POST') return json(res, { ok: true, locked: !!d.key })
   if (d.status !== 'ok') throw new Bad(403, 'The laptop has not allowed this phone.')
   S.used = Date.now()
-  if (p === '/api/up' && m === 'POST') return json(res, await openUpload(d, await body(req)))
+  const aad = m + ' ' + p + url.search, say = data => json(res, lock(d, data, 'answer ' + aad))
+  const ask = async () => { // on a locked line only what was locked with the key counts, and only once
+    if (!d.key) return body(req)
+    const c = []; let n = 0; for await (const x of req) { n += x.length; if (n > 512 << 10) throw new Bad(413, 'That is too long.'); c.push(x) }
+    const box = Buffer.concat(c), id = box.subarray(0, 12).toString('base64'), b = d.used.has(id) ? null : seal.open(d.key, box, aad)
+    if (!b) throw new Bad(403, 'This did not come from the connected phone.')
+    d.used.add(id); return JSON.parse(b.toString() || '{}')
+  }
+  if (p === '/api/up' && m === 'POST') return say(await openUpload(d, await ask()))
   const up = /^\/api\/up\/([0-9a-f]{40})$/.exec(p)
-  if (up && m === 'PUT') return json(res, await writeChunk(req, d, up[1], url.searchParams))
-  if (up && m === 'DELETE') { const u = ups.get(up[1]); if (u?.dev === d.id && !u.fin) { if (u.item) u.item.state = 'stopped'; await dropUpload(u); push() } return json(res, { ok: true }) }
-  if (p === '/api/text' && m === 'POST') { const t = String((await body(req)).text || '').slice(0, 1e5); if (!t.trim()) throw new Bad(400, 'Nothing to send.'); add({ dir: 'in', kind: 'text', text: t, dev: d.name, state: 'done' }); push(); return json(res, { ok: true }) }
+  if (up && m === 'PUT') return say(await writeChunk(req, d, up[1], url.searchParams, aad))
+  if (up && m === 'DELETE') { if (d.key) await ask(); const u = ups.get(up[1]); if (u?.dev === d.id && !u.fin) { if (u.item) u.item.state = 'stopped'; await dropUpload(u); push() } return json(res, { ok: true }) }
+  if (p === '/api/text' && m === 'POST') { const t = String((await ask()).text || '').slice(0, 1e5); if (!t.trim()) throw new Bad(400, 'Nothing to send.'); add({ dir: 'in', kind: 'text', text: t, dev: d.name, state: 'done' }); push(); return json(res, { ok: true }) }
   const f = /^\/f\/([\w-]+)$/.exec(p), file = f && S.out.find(o => o.id === f[1])
-  if (file && (m === 'GET' || m === 'HEAD')) return sendFile(req, res, d, file)
+  if (file && d.key && m === 'GET') return sendPiece(req, res, d, file, +url.searchParams.get('at'), aad)
+  if (file && !d.key && (m === 'GET' || m === 'HEAD')) return sendFile(req, res, d, file)
   throw new Bad(404, 'Not found.')
 }
 
@@ -484,7 +516,7 @@ async function desk(req, res, url) {
   else if (p === '/api/deny') {
     if (dev) {
       const d = dev[1]
-      d.status = 'no'; for (const r of d.sse) put(r, phoneView(d))
+      d.status = 'no'; for (const r of d.sse) put(r, phoneFeed(d))
       for (const u of [...ups.values()]) if (u.dev === d.id && !u.fin) { if (u.item) u.item.state = 'stopped'; await dropUpload(u, false) }
       for (const i of S.items) if (i.dir === 'out' && i.tag?.startsWith(d.id)) i.run?.destroy()
       setTimeout(() => S.devs.delete(dev[0]), 60e3).unref()
@@ -539,7 +571,8 @@ const queued = f => (...a) => (turn = turn.catch(() => {}).then(() => f(...a)))
 const start = queued(async () => {
   if (S.on) return
   await fsp.mkdir(PARTS, { recursive: true })
-  Object.assign(S, { token: id(), pin: digits(6), bad: 0, used: Date.now(), ips: [], items: [] })
+  const key = process.env.NEXUS_KEY ? Buffer.from(process.env.NEXUS_KEY, 'base64url') : crypto.randomBytes(32) // a fixed one only for the tests
+  Object.assign(S, { token: id(), key, proof: seal.part(key, seal.TOKEN).subarray(0, 16).toString('base64url'), pin: digits(6), bad: 0, used: Date.now(), ips: [], items: [] })
   phoneServer = serve(phone)
   S.port = await listen(phoneServer, PHONE_PORT, '0.0.0.0')
   S.on = true; addresses(); push(); hotOn()

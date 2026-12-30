@@ -81,15 +81,15 @@ Eta asol, namuna na.
 
 ### 1. Windows-e age test (Windows laptop lagbe)
 
-- [ ] Desktop icon-er pichone video wallpaper
+- [x] Desktop icon-er pichone video wallpaper, window diye dhaka thakle nije thame
 - [ ] Router chhara laptop-er nijer Wi-Fi
 - [x] Onno app-er notification island-e ana
 - [ ] Glass-er speed ar memory, 8 GB RAM-er laptop-e
 
 ### 2. Asol Windows app
 
-- [ ] Island, taskbar lukano, ar crash holeo taskbar fire ana
-- [ ] Wallpaper ar mode
+- [x] Island, taskbar lukano, ar crash holeo taskbar fire ana
+- [x] Wallpaper ar mode
 - [x] `NEXUS.exe`: terminal chhara chole, ghorir pashe icon, nijer window, chaile Windows-er shathe shuru
 - [x] Asol One click open: laptop-er asol app ar website khole
 - [x] Theme asol desktop-er jaygay boshe (main screen), asol desktop file ar app shoho. Bondho ba crash hole Windows-er desktop ferot ashe
@@ -105,14 +105,14 @@ Eta asol, namuna na.
 - [x] Desktop file hide, ar right-click-e cut, copy, paste, rename, delete, properties, shathe Windows-er nijer menu
 - [x] Hotspot shudhu Share khulle on hoy, karon eta Bluetooth slow kore
 - [x] Installer, update ar uninstall (`node windows/setup.mjs`)
-- [ ] Ekadhik monitor, 125% ar 150% scaling
-- [ ] Prothombar kholar setup
+- [x] Ekadhik monitor, 125% ar 150% scaling (nokol 150% diye dekha, asol setting bodle dekha baki)
+- [x] Prothombar kholar setup, Settings > About theke abar
 - [ ] Installer, update, ar uninstall korle shob ager moto
 
 ### 3. File share
 
 - [x] Puro folder pathano: phone theke folder hishebe, laptop theke ekta .zip
-- [ ] File pathe encrypt kora. Ekhon shudhu bishwasto Wi-Fi-te use korun
+- [x] File pathe encrypt kora: code scan korle. PIN diye router-er moddhe gele encrypt hoy na
 
 ### 4. Prototype
 
@@ -122,7 +122,7 @@ Eta asol, namuna na.
 
 ### 5. Pore
 
-- [ ] AI shortcut
+- [x] AI shortcut: Ctrl+Alt+A, Claude ba ChatGPT
 
 ## Abar shuru korte
 
