@@ -33,6 +33,9 @@ static class Wins {
   }
   public static string Title(IntPtr h) { var t = new StringBuilder(200); GetWindowText(h, t, 200); return t.ToString(); }
   public static void Show(IntPtr h) { if (IsIconic(h)) ShowWindowAsync(h, 9); SwitchToThisWindow(h, true); }
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, int f);
+  // Over all other windows, also when Windows would rather only let its button blink
+  public static void Over(IntPtr h) { if ((GetWindowLong(h, -20) & 8) == 0) { SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x4013); SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x4013); } Show(h); }
   public static void Min(IntPtr h) { ShowWindowAsync(h, 6); }
   public static void Close(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
 }

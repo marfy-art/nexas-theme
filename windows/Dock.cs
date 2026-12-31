@@ -136,15 +136,15 @@ class Dock : Form {
   protected override void OnMouseUp(MouseEventArgs e) {
     int i = At(e.Y); tip.Hide(this); var it = It(i); string own = i >= 0 && i < mine.Count ? mine[i][0] : null;
     if (e.Button == MouseButtons.Right) {
-      if (it != null && it.win == IntPtr.Zero && it.link != null) { var o = new ContextMenuStrip(); o.Items.Add("Open", null, (s, a) => { try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { } }); o.Show(Cursor.Position); return; }
-      if (own == "files") { var o = new ContextMenuStrip(); o.Items.Add("Open the Windows File Explorer", null, (s, a) => Process.Start("explorer.exe")); o.Show(Cursor.Position); return; }
+      if (it != null && it.win == IntPtr.Zero && it.link != null) { var o = new ContextMenuStrip(); o.Items.Add("Open", null, (s, a) => { try { Isle.Expect(device); Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { } }); o.Show(Cursor.Position); return; }
+      if (own == "files") { var o = new ContextMenuStrip(); o.Items.Add("Open the Windows File Explorer", null, (s, a) => { Isle.Expect(device); Process.Start("explorer.exe"); }); o.Show(Cursor.Position); return; }
       if (it == null || it.win == IntPtr.Zero) { Menu.Show(Cursor.Position); return; }
       var m = new ContextMenuStrip(); m.Items.Add("Close window", null, (s, a) => Wins.Close(it.win)); m.Items.Add("Minimise", null, (s, a) => Wins.Min(it.win)); m.Show(Cursor.Position); return;
     }
     if (e.Button != MouseButtons.Left) return;
-    if (own != null) { if (Page == null || !Page(device, own)) { if (own == "apps") Start(); else if (own == "files") Process.Start("explorer.exe"); } return; } // the page is not there yet
+    if (own != null) { if (Page == null || !Page(device, own)) { if (own == "apps") Start(); else if (own == "files") { Isle.Expect(device); Process.Start("explorer.exe"); } } return; } // the page is not there yet
     if (it == null) { if (i >= 0) { wide = true; gone = 0; over = -1; Draw(); } return; }
-    if (it.win == IntPtr.Zero) try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { }
-    else if (it.win == GetForegroundWindow()) Wins.Min(it.win); else Wins.Show(it.win);
+    if (it.win == IntPtr.Zero) try { Isle.Expect(device); Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { }
+    else if (it.win == GetForegroundWindow()) Wins.Min(it.win); else { var t = Of == null ? null : Of(device); if (t != null && t.Up) t.Lift(false); Wins.Over(it.win); }
   }
 }

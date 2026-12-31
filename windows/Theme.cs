@@ -44,11 +44,15 @@ class Theme : Form {
   static readonly HashSet<IntPtr> taken = new HashSet<IntPtr>(); readonly string device;
   // The island can bring the desktop over the windows for a moment
   public string Device { get { return device; } } public bool Up { get; private set; } bool lifting;
-  public void Lift(bool yes, bool take = true) { if (Up == yes || closing) return; Up = yes; lifting = true; SetWindowPos(Handle, (IntPtr)(yes ? -1 : BOTTOM), 0, 0, 0, 0, NOMOVE | NOSIZE | NOACTIVATE); lifting = false; if (yes && take) Activate(); }
-  // The title says it all: "NEXUS desktop #46545f quiet full front |files,share,settings-|". A minus: that window is minimised.
+  public void Lift(bool yes, bool take = true) { if (Up == yes || closing) return; Up = yes; Place(); if (yes && take) Activate(); }
+  // Once it has had the keyboard, Windows may give it the "on top" mark and still leave it under a big window (it puts it behind a hidden helper window of its own).
+  // So the place is said outright (WndProc), and looked at again while it is up.
+  void Place() { lifting = true; SetWindowPos(Handle, (IntPtr)(Up ? -1 : BOTTOM), 0, 0, 0, 0, NOMOVE | NOSIZE | NOACTIVATE); lifting = false; }
+  public void Stay() { if (!Up || closing) return; var a = Bounds; bool under = false; EnumWindows((h, l) => { if (h == Handle) return false; RECT r; if (!GetWindowRect(h, out r) || r.R - r.L < 200 || r.B - r.T < 120 || (GetLong(h, -20).ToInt64() & 8) != 0 || !Wins.Real(h) || Wins.IsIconic(h)) return true; under = Rectangle.FromLTRB(r.L, r.T, r.R, r.B).IntersectsWith(a); return !under; }, IntPtr.Zero); if (under) Place(); }
+  // The title says it all: "NEXUS desktop #46545f quiet full front go |files,share,settings-|". A minus: that window is minimised.
   string Title { get { var t = new StringBuilder(300); if (page != IntPtr.Zero) GetWindowText(page, t, 300); return t.ToString(); } }
   bool Says(string s) { var t = Title; int i = t.IndexOf('|'); return (i < 0 ? t : t.Substring(0, i)).Contains(s); }
-  public bool Quiet { get { return Says(" quiet"); } } public bool Full { get { return Says(" full"); } } public bool Wants { get { return Says(" front"); } }
+  public bool Quiet { get { return Says(" quiet"); } } public bool Full { get { return Says(" full"); } } public bool Wants { get { return Says(" front"); } } public bool Launching { get { return Says(" go"); } }
   public string[] Open { get { var p = Title.Split('|'); return p.Length > 1 && p[1] != "" ? p[1].Split(',') : new string[0]; } }
   public bool Ready { get { return page != IntPtr.Zero; } }
   // The page puts its colour in its title: "NEXUS desktop #46545f"
@@ -74,7 +78,7 @@ class Theme : Form {
   protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); if (IsHandleCreated) BeginInvoke((Action)Keys); }
   protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (page != IntPtr.Zero && !closing && IsWindow(page)) Tell(false); }
   protected override void WndProc(ref Message m) {
-    if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); if (Up) { if (!lifting) p.flags |= NOZORDER; } else { p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; } if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
+    if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); if (Up) { if (!lifting) p.flags |= NOZORDER; else { p.after = (IntPtr)(-1); p.flags &= ~NOZORDER; } } else { p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; } if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
     base.WndProc(ref m);
   }
   // One line is left free at the bottom of a full screen: Windows would take the theme for a full-screen game and hold back messages

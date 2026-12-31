@@ -60,8 +60,11 @@ class Isle : Form {
       // Another window was picked: the desktop goes back under it
       if (up) { uint p; Wins.GetWindowThreadProcessId(f, out p); bool ours = p == System.Diagnostics.Process.GetCurrentProcess().Id; if (ours) mine = true; else if (f != IntPtr.Zero && (mine || f != before)) { t.Lift(false); up = false; } }
     }
+    if (up && had == null && slow % 3 == 0) t.Stay();
     if (t != null && !up && t.Wants) up = Front(device, false); // a window came over from the other screen
-    if (up && hired) { if (t.Open.Length > 0) used = true; else if (used) { t.Lift(false); up = hired = false; if (before != IntPtr.Zero && Wins.All().Contains(before)) Wins.Show(before); } }
+    if (t != null) { bool go = t.Launching; if (go && !went) Expect(device); went = go; }
+    if (had != null) { Arrive(t); up = t != null && t.Up; }
+    if (up && hired) { if (t.Open.Length > 0) { used = true; empty = 0; } else if (used && ++empty > 3) { t.Lift(false); up = hired = false; if (had == null && before != IntPtr.Zero && Wins.All().Contains(before)) Wins.Show(before); } }
     bool news = !up && note != null && DateTime.Now < until && (t == null || !t.Quiet), edge = a.Contains(m) && m.Y <= a.Top + 1 && Math.Abs(m.X - mid) < 200 * z, near = part > .5 && Rectangle.Inflate(now, (int)(20 * z), (int)(20 * z)).Contains(m);
     wait = edge || near ? Math.Min(wait + 1, 12) : Math.Max(0, wait - 1); if (news && near) until = DateTime.Now.AddSeconds(2); // it stays while the mouse is on it
     bool want = up || (covered && !full && (news || wait > 4 || always)); double to = want ? 1 : 0;
@@ -100,8 +103,20 @@ class Isle : Form {
     if (t.Up) { t.Lift(false); if (before != IntPtr.Zero) Wins.Show(before); return; }
     Rise(t);
   }
+  // An app was started from here. Its window may come up a few seconds later, and Windows puts it under the window that is in use, or under this desktop while that is
+  // in front. So the next window that appears is brought over everything, and the windows it opens right after that, unless the user went to another window meanwhile.
+  [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+  HashSet<IntPtr> had, came = new HashSet<IntPtr>(); IntPtr was; DateTime end; bool went; int empty;
+  static IEnumerable<IntPtr> Seen() { return Wins.All().Where(h => !Wins.IsIconic(h)); }
+  public static void Expect(string device) { var i = all.Find(x => x.device == device); if (i == null) return; AllowSetForegroundWindow(-1); i.had = new HashSet<IntPtr>(Seen()); i.came.Clear(); i.was = GetForegroundWindow(); i.end = DateTime.Now.AddSeconds(20); }
+  void Arrive(Theme t) {
+    if (slow % 2 != 0) return; var f = GetForegroundWindow(); var fresh = Seen().Where(h => !had.Contains(h)).ToList();
+    foreach (var h in fresh) { had.Add(h); came.Add(h); foreach (var i in all) { var o = i.theme(i.device); if (o != null && o.Up) { o.Lift(false); i.hired = false; } } if (h != f) Wins.Over(h); end = DateTime.Now.AddSeconds(5); }
+    if (fresh.Count == 0 && f != IntPtr.Zero && f != was && !came.Contains(f) && had.Contains(f)) { if (t != null && t.Up) { t.Lift(false); hired = false; } had = null; } // an app that was open already came forward, or the user picked another window
+    else if (DateTime.Now > end) had = null;
+  }
   bool hired, used; // hired: brought up for one window, so it goes back down when that is closed
-  void Rise(Theme t, bool take = true) { before = GetForegroundWindow(); mine = false; hired = used = false; wait = 0; t.Lift(true, take); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
+  void Rise(Theme t, bool take = true) { before = GetForegroundWindow(); mine = false; hired = used = false; wait = empty = 0; t.Lift(true, take); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
   // Brings the desktop of one screen over its windows, when there are any
   public static bool Front(string device, bool take = true) {
     var i = all.Find(x => x.device == device); var t = i == null ? null : i.theme(device); if (t == null || t.Up) return false; var a = i.Area;
