@@ -18,4 +18,6 @@ The same app is also a home screen (launcher): open **NEXUS**, press **Use NEXUS
 - Hold an app to move it, change it, take it off, or uninstall it. Hold an empty place for Theme.
 - Android does not let any launcher change the status bar panel, the lock screen (only its picture), Settings, or the inside of other apps. Wi-Fi and Bluetooth open Android's own panel.
 
+The other pages (scan, joining, Send, From laptop, Text) take their look from the home screen: `Home` hands it to `Look`, which keeps the colours and a small soft picture of the wallpaper. The page for files is `share/ui/phone.html`; the build packs it into the app, so the app does not wait for a newer laptop version to look right. Phones without the app get the same page from the laptop.
+
 Files: `Main` is the window, `Eye` the camera, `Qr` reads the code, `Link` joins the Wi-Fi and moves files, `Stay` keeps it running with the screen off.

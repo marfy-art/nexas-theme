@@ -1,36 +1,86 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="dark" data-icons="colour" data-shape="soft">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>NEXUS share</title><link rel="icon" href="data:,"><link rel="stylesheet" href="look.css">
+<title>NEXUS</title><link rel="icon" href="data:,">
 <style>
-main{max-width:520px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));display:grid;gap:14px}
-#isle{justify-self:center;border-radius:99px;padding:9px 18px;font-weight:600;font-size:14px;max-width:100%;position:sticky;top:10px;z-index:5}
-#gate{text-align:center;padding:34px 22px;margin-top:12vh;display:grid;gap:14px;justify-items:center}
-#code{font-size:68px;font-weight:600;line-height:1;letter-spacing:.06em;margin:6px 0 6px .06em}
-#pin{font-size:28px;text-align:center;letter-spacing:.24em;max-width:230px;min-height:58px;border-radius:29px}
-#home{display:grid;gap:14px}
-form.row{align-items:flex-end}
+/* the look of phone-launcher.html, so the home screen and this page are one app */
+:root{--spring:cubic-bezier(.3,1.35,.5,1);--c1:#8fb8c9;--c2:#c3d39c;--c3:#e2b6c6;--c4:#4a87a6;--acc:#2f6a88;--r:31%;
+--h1:color-mix(in oklab,var(--c4) 90%,#fff);--h2:var(--acc);--h3:color-mix(in oklab,var(--c3) 62%,var(--acc));--h4:color-mix(in oklab,var(--c2) 58%,var(--acc));--h5:color-mix(in oklab,var(--c1) 62%,var(--acc))}
+@supports(color:oklch(from red l c h)){:root{--h1:oklch(from var(--c4) .6 calc(c*1.35) h);--h2:oklch(from var(--acc) .49 calc(c*1.3) h);--h3:oklch(from var(--c3) .66 min(c*2.1,.135) h);--h4:oklch(from var(--c2) .62 calc(c*1.45) h);--h5:oklch(from var(--c1) .64 min(c*1.9,.125) h)}}
+[data-shape=round]{--r:50%}[data-shape=square]{--r:20%}
+[data-mode=dark]{color-scheme:dark;--k:#0f171c;--ink:#fff;--ink2:rgba(255,255,255,.82);--pane:rgba(255,255,255,.12);--pane2:rgba(255,255,255,.13);--rim:rgba(255,255,255,.2);--rim1:rgba(255,255,255,.5);--on:#fff;--onink:#1f2f38;--bad:#ffc2c6;--sp:#fff;
+  --front:linear-gradient(165deg,rgba(255,255,255,.34),rgba(255,255,255,.12)),color-mix(in srgb,var(--c4) 62%,#1b2930);--fold:rgba(255,255,255,.24)}
+[data-mode=normal]{color-scheme:light;--k:#fff;--ink:#1f2427;--ink2:rgba(31,36,39,.8);--pane:rgba(255,255,255,.5);--pane2:color-mix(in srgb,var(--acc) 13%,rgba(255,255,255,.5));--rim:rgba(255,255,255,.75);--rim1:#fff;--on:var(--acc);--onink:#fff;--bad:#a3232f;--sp:var(--acc);
+  --front:linear-gradient(165deg,rgba(255,255,255,.8),color-mix(in srgb,var(--c1) 40%,rgba(255,255,255,.6)));--fold:color-mix(in srgb,var(--c1) 55%,rgba(255,255,255,.6))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html{height:100%;background:var(--k)}body{margin:0;min-height:100%;position:relative;font:15.5px/1.4 Figtree,-apple-system,Roboto,"Segoe UI",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--k) 48%,transparent),color-mix(in srgb,var(--k) 48%,transparent)),radial-gradient(70% 34% at 90% 12%,var(--c3),transparent),radial-gradient(80% 44% at 8% 96%,var(--c2),transparent),linear-gradient(160deg,var(--c1),var(--c4))}
+.in,.in body{background:none}.in body::before{display:none} /* the app draws the wallpaper itself */
+button,input,textarea{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer}button:disabled{opacity:.5}:focus-visible{outline:2.5px solid var(--on);outline-offset:3px}
+h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}h1{font-size:25px;font-weight:600;letter-spacing:-.02em;line-height:1.2}h2{font-size:16px;font-weight:600}
+.dim{color:var(--ink2)}.sm{font-size:13.5px}.bad{color:var(--bad)}.row{display:flex;align-items:center;gap:12px}.grow{flex:1}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.num{font-variant-numeric:tabular-nums}
+.ln{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;width:21px;height:21px;flex:none}
+.ti{display:block;flex:none;width:var(--s,58px);height:var(--s,58px);transition:transform .35s var(--spring);position:relative;border-radius:var(--r);overflow:hidden;background:linear-gradient(155deg,color-mix(in oklab,var(--h) 80%,#fff),var(--h) 48%,color-mix(in oklab,var(--h) 78%,#08131a))}
+.ti::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid rgba(255,255,255,.34);border-bottom-color:rgba(255,255,255,.08)}
+.ti svg{position:absolute;inset:0;width:100%;height:100%;--t:var(--h)}.ti .b{fill:rgba(255,255,255,.46)}.ti .f{fill:#fff}.ti .c{fill:var(--t)}.ti .l{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}.ti .m{fill:none;stroke:var(--t);stroke-linecap:round;stroke-linejoin:round}
+[data-icons=glass] .ti:not(.as-colour,.as-white),.ti.as-glass{background:var(--pane);}[data-icons=glass] .ti:not(.as-colour,.as-white) svg,.ti.as-glass svg{--t:color-mix(in oklab,var(--h) 70%,#1c2c35)}
+[data-mode=normal][data-icons=glass] .ti:not(.as-colour,.as-white) .f,[data-mode=normal] .as-glass .f{fill:var(--acc)}[data-mode=normal][data-icons=glass] .ti:not(.as-colour,.as-white) .b,[data-mode=normal] .as-glass .b{fill:color-mix(in srgb,var(--acc) 42%,transparent)}[data-mode=normal][data-icons=glass] .ti:not(.as-colour,.as-white) .l,[data-mode=normal] .as-glass .l{stroke:var(--acc)}[data-mode=normal][data-icons=glass] .ti:not(.as-colour,.as-white) svg,[data-mode=normal] .as-glass svg{--t:#fff}
+[data-icons=white] .ti:not(.as-colour,.as-glass),.ti.as-white{background:linear-gradient(160deg,#fff,color-mix(in srgb,var(--h) 13%,#fff))}[data-icons=white] .ti:not(.as-colour,.as-glass) .f,.as-white .f{fill:var(--h)}[data-icons=white] .ti:not(.as-colour,.as-glass) .b,.as-white .b{fill:color-mix(in srgb,var(--h) 42%,#fff)}[data-icons=white] .ti:not(.as-colour,.as-glass) .l,.as-white .l{stroke:var(--h)}[data-icons=white] .ti:not(.as-colour,.as-glass) svg,.as-white svg{--t:#fff}
+main{max-width:520px;margin:auto;min-height:100vh;min-height:100dvh;padding:max(10px,env(safe-area-inset-top)) 18px calc(112px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+#isle{align-self:center;position:sticky;top:10px;z-index:5;height:38px;padding:0 16px;border-radius:19px;display:flex;align-items:center;gap:9px;font-weight:600;font-size:14.5px;max-width:100%;color:#fff;background:#10181d;font-variant-numeric:tabular-nums;isolation:isolate}#isle .ln{width:17px;height:17px}
+.box{border-radius:28px;background:var(--pane);border:1px solid var(--rim);border-top-color:var(--rim1);padding:17px}
+.btn{flex:none;min-height:40px;padding:0 17px;border-radius:20px;background:var(--pane2);font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:9px;text-decoration:none;color:inherit;font-size:14.5px;transition:transform .35s var(--spring)}.btn:active,.hero:active{transform:scale(.97)}
+.main{background:var(--on);color:var(--onink)}.big{min-height:54px;border-radius:27px;font-size:16px;width:100%}.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:16px;flex:none}.hd{min-height:44px}.hd .back{margin-left:-10px;margin-right:-6px}
+#gate{margin:auto 0;text-align:center;padding:30px 22px 22px;display:grid;gap:13px;justify-items:center;border-radius:34px}#gate>.ti{--s:74px;margin-bottom:4px}#gate .big{margin-top:8px}
+#code{font-size:66px;font-weight:600;line-height:1;letter-spacing:.06em;margin:6px 0 6px .06em}#pin{font-size:28px;text-align:center;letter-spacing:.24em;min-height:60px;border-radius:30px}
+.field{width:100%;min-height:50px;padding:13px 19px;border:0;outline:0;border-radius:25px;background:var(--pane2);resize:none}.field:focus{outline:2px solid var(--on)}.field::placeholder{color:var(--ink2);opacity:1}
+#home{display:flex;flex-direction:column;gap:14px;flex:1}.pg{display:none;flex-direction:column;gap:12px;flex:1;animation:pg .34s cubic-bezier(.2,.9,.3,1)}[data-v=send] .p1,[data-v=get] .p2,[data-v=text] .p3{display:flex}@keyframes pg{from{opacity:0;transform:translateY(16px)}}
+.hero{display:grid;justify-items:center;gap:6px;width:100%;padding:24px 17px 17px;text-align:center;transition:transform .35s var(--spring)}.hero b.t{font-size:21px;font-weight:600;letter-spacing:-.01em;margin-top:12px}.hero .big{margin-top:13px}.p1.on .fx{zoom:.55}.p1.on .hero{padding-top:15px}.p1.on .hero>.dim{display:none}.p1.on .hero b.t{font-size:18px;margin-top:7px}@media(max-height:690px){.fx{zoom:.66}.hero{padding-top:17px}}
+.dk{position:fixed;z-index:6;left:18px;right:18px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:484px;margin:auto;display:flex;height:84px;border-radius:34px;padding:0 8px;background:color-mix(in srgb,var(--k) 62%,var(--c4));border:1px solid var(--rim);border-top-color:var(--rim1)}[data-mode=normal] .dk{background:color-mix(in srgb,#fff 84%,var(--c1))}
+.dk button{flex:1;display:grid;justify-items:center;align-content:center;gap:5px;font-size:12.5px;font-weight:600;position:relative}.dk .ti{--s:42px;opacity:.62}.dk [aria-current=page] .ti{opacity:1;transform:translateY(-2px) scale(1.08)}.dk button:active .ti{transform:scale(.88)}.dk .new::after{content:"";position:absolute;top:10px;left:calc(50% + 15px);width:11px;height:11px;border-radius:50%;background:var(--bad);border:2px solid var(--k)}
+main:has(.field:focus) .dk{display:none}main:has(.field:focus){padding-bottom:16px}
+.item{border-radius:26px;background:var(--pane);padding:12px 13px;margin-bottom:8px}.item .ti{--s:42px}.box .item{background:none;border-radius:0;padding:12px 0;margin:0;border-top:1px solid var(--rim)}.box .item:first-child{border-top:0}
+.bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 18%,transparent);overflow:hidden;margin-top:9px}.bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--c1),color-mix(in srgb,var(--c3) 70%,#fff));transform-origin:0 0;transition:transform .25s linear}[data-mode=normal] .bar i{background:var(--acc)}
+.note{white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto;user-select:text}.none{margin:auto;text-align:center;display:grid;justify-items:center;gap:12px;max-width:250px}.none .ti{--s:64px}form.row{align-items:flex-end;gap:9px}#sendText{width:50px;min-height:50px;padding:0;border-radius:25px}
+.fx{position:relative;flex:none;width:210px;height:176px;isolation:isolate}
+.fx svg.bk{position:absolute;inset:auto 0 0;width:100%;height:162px;fill:var(--fold);stroke:var(--rim);z-index:1}
+.fx i{position:absolute;z-index:2;width:54px;height:78px;border-radius:10px;background:#fff;transition:transform .5s var(--spring)}
+.fx i::after{content:"";position:absolute;left:11px;right:11px;top:13px;height:30px;background:repeating-linear-gradient(rgba(30,45,55,.2) 0 2.5px,transparent 2.5px 8px)}
+.fx i:nth-of-type(1){left:32px;top:33px;transform:rotate(-9deg);background:color-mix(in srgb,var(--c3) 55%,#fff)}.fx i:nth-of-type(2){left:79px;top:22px;transform:rotate(2deg)}.fx i:nth-of-type(3){left:127px;top:37px;transform:rotate(10deg);background:color-mix(in srgb,var(--c2) 60%,#fff)}
+.fx .fr{position:absolute;inset:auto 0 0;height:96px;z-index:3;border-radius:22px;background:var(--front);border:1px solid var(--rim);border-top-color:var(--rim);display:grid;place-items:center;transform-origin:50% 100%;transition:transform .6s var(--spring)}
+.fx .fr svg{width:34px;height:34px;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .5s var(--spring)}
+.fold.over .fr{transform:perspective(520px) rotateX(-20deg)}.fold.over .fr svg{transform:translateY(-4px)}
+.fold.over i:nth-of-type(1){transform:rotate(-14deg) translate(-4px,-11px)}.fold.over i:nth-of-type(2){transform:translateY(-13px)}.fold.over i:nth-of-type(3){transform:rotate(15deg) translate(4px,-10px)}
+.fly,.spark{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+.fly{width:42px;height:52px;border-radius:9px}.fly::after{content:"";position:absolute;inset:10px 8px 16px;background:repeating-linear-gradient(rgba(30,45,55,.2) 0 2px,transparent 2px 7px)}
+.spark{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+#isle.pop{animation:isle .7s}@keyframes isle{30%{transform:scale(1.09)}60%{transform:scale(.97)}80%{transform:scale(1.02)}}
+.item.new{animation:row .6s cubic-bezier(.2,1.3,.4,1)}@keyframes row{from{opacity:0;transform:translateY(-14px) scale(.97)}}
+#isle::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--c4) 80%,#10181d),var(--acc));clip-path:inset(0 calc(100% - var(--p,0%)) 0 0 round 19px);transition:clip-path .3s linear,opacity .5s;opacity:var(--po,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <div id="isle" class="glass cut" role="status">NEXUS share</div>
-  <section id="gate" class="glass" aria-live="polite"><h1>Connecting…</h1></section>
-  <div id="home" hidden>
-    <section>
-      <button class="fold glass" id="pick"></button>
+  <div id="isle" role="status"><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="2"/><path d="M3 19h18"/></svg><span class="cut">NEXUS</span></div>
+  <section id="gate" class="box" aria-live="polite"></section>
+  <div id="home" data-v="send" hidden>
+    <div class="row hd"><button class="ib back" id="back" aria-label="Back" hidden></button><h1 class="grow cut" id="ttl">Send</h1><button class="btn" id="rescan" hidden>New code</button></div>
+    <div class="pg p1">
+      <button class="fold hero box" id="pick"></button>
       <input type="file" id="files" multiple hidden><input type="file" id="tree" webkitdirectory hidden>
-      <button class="btn" id="pickDir" style="width:100%;margin-top:10px" hidden>Send a whole folder</button>
-    </section>
-    <section class="glass" id="stuck" hidden style="display:grid;gap:12px"><h2>Did your files not open?</h2><p class="sm dim">This small window cannot open files on some phones. Press the button, then scan the code on the laptop once more.</p><button class="btn main" id="leave">Use my browser</button></section>
-    <section class="glass" id="upBox" hidden><div class="row"><h2 class="grow">Sending to laptop</h2><button class="btn min" id="stopAll" hidden>Cancel all</button></div><ul id="ups"></ul><p class="sm dim num" id="more" hidden></p><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
-    <section class="glass"><h2>From the laptop</h2><p class="sm dim" id="none">Files shared on the laptop show up here.</p><ul id="outs"></ul></section>
-    <section class="glass">
-      <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText">Send</button></form>
-      <p class="sm" id="said" role="status"></p>
-    </section>
-    <section class="glass row" id="getApp" hidden><div class="grow"><h2>NEXUS app</h2><p class="sm dim">One scan does everything, and sending goes on with the screen off. Android 10 or newer.</p></div><a class="btn min" href="/nexus.apk" download>Get it</a></section>
+      <button class="btn big" id="pickDir" hidden></button>
+      <section class="box" id="stuck" hidden style="display:grid;gap:12px"><h2>Did your files not open?</h2><p class="sm dim">This small window cannot open files on some phones. Press the button, then scan the code on the laptop once more.</p><button class="btn main big" id="leave">Use my browser</button></section>
+      <section class="box" id="upBox" hidden><div class="row"><h2 class="grow">Sending to laptop</h2><button class="btn" id="stopAll" hidden>Cancel all</button></div><ul id="ups"></ul><p class="sm dim num" id="more" hidden></p><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
+      <section class="box row" id="getApp" hidden><div class="grow"><h2>NEXUS app</h2><p class="sm dim">One scan does everything, and sending goes on with the screen off. Android 10 or newer.</p></div><a class="btn" href="/nexus.apk" download>Get it</a></section>
+    </div>
+    <div class="pg p2"><div class="none" id="none"></div><p class="sm bad" id="bad" role="status"></p><ul id="outs"></ul></div>
+    <div class="pg p3"><div class="none" id="noText"></div><ul id="notes"></ul>
+      <p class="sm" id="said" role="status" style="margin-top:auto"></p>
+      <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText" aria-label="Send"></button></form>
+    </div>
+    <nav class="dk" aria-label="Pages"></nav>
   </div>
 </main>
 <script src="common.js"></script><script src="seal.js"></script>
@@ -47,14 +97,41 @@ const J = async (url, body, method = 'POST') => {
 }
 const rid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')
 const app = window.NexusApp, got = {} // the phone app, and what it has saved
+/* ----- the look: taken from the home screen inside the app, from the phone's own light or dark elsewhere ----- */
+const I = {
+  Files: [1, '<path class="b" d="M14 21a5 5 0 0 1 5-5h6.500a5 5 0 0 1 3.700 1.700l2 2.300H41a5 5 0 0 1 5 5v10H14z"/><path class="f" d="M17 26h26a4 4 0 0 1 4 4.600l-1.500 9.500A5 5 0 0 1 40.600 44H19.400a5 5 0 0 1-4.900-3.900L13 30.600A4 4 0 0 1 17 26z"/>'],
+  Laptop: [2, '<rect class="b" x="16" y="17" width="28" height="20" rx="5"/><path class="f" d="M12 38h36c0 3.300-2.200 5-5 5H17c-2.800 0-5-1.700-5-5z"/><path class="l" stroke-width="2.800" d="M30 32v-9M26 26.500l4-4 4 4"/>'],
+  Messages: [5, '<path class="b" d="M28 15h11a7 7 0 0 1 7 7v6a7 7 0 0 1-5 6.700V39l-5-4h-8a7 7 0 0 1-7-7v-6a7 7 0 0 1 7-7z"/><path class="f" d="M21 23h12a7 7 0 0 1 7 7v5a7 7 0 0 1-7 7h-8l-6 5v-5.300A7 7 0 0 1 14 35v-5a7 7 0 0 1 7-7z"/><path class="m" stroke-width="2.800" d="M21 32.500h.01M27 32.500h.01M33 32.500h.01"/>'],
+  Photos: [3, '<rect class="b" x="14" y="15" width="32" height="30" rx="8"/><circle class="f" cx="37" cy="23.500" r="3.500"/><path class="f" d="M14 38.500 22.500 29c1.200-1.300 3.200-1.300 4.400 0l5.100 5.700 2.600-2.700c1.200-1.200 3-1.200 4.200 0l7.200 7.200A8 8 0 0 1 38 45H22a8 8 0 0 1-8-6.500z"/>'],
+  Video: [2, '<rect class="b" x="13" y="18" width="34" height="24" rx="8"/><path class="f" d="M26.500 24.600c0-1.500 1.600-2.400 2.900-1.600l8 5.200c1.200.8 1.200 2.600 0 3.400l-8 5.200c-1.300.8-2.900-.1-2.900-1.600z"/>'],
+  Music: [3, '<circle class="b" cx="22" cy="38" r="7.500"/><circle class="b" cx="39.500" cy="34.500" r="6.500"/><path class="f" d="M26.500 19.500a3 3 0 0 1 2.400-3l13-2.700a3 3 0 0 1 3.600 3V34a4.500 4.500 0 1 1-3.500-4.400V21.500l-12 2.500v14.500a4.500 4.500 0 1 1-3.500-4.400z"/>'] }
+const ico = n => `<span class="ti" style="--h:var(--h${I[n][0]})"><svg viewBox="0 0 60 60" aria-hidden="true">${I[n][1]}</svg></span>`
+const ln = d => `<svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, UP = 'M12 19V6M6 11l6-6 6 6', DOWN = 'M12 5v13M6 13l6 6 6-6'
+const typeOf = n => (/\.(jpe?g|png|gif|webp|heic|avif|bmp|svg)$/i.test(n) ? 'Photos' : /\.(mp4|mov|mkv|webm|avi|3gp)$/i.test(n) ? 'Video' : /\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(n) ? 'Music' : 'Files')
+const R = document.documentElement, night = matchMedia('(prefers-color-scheme: dark)')
+window.nexusLook = () => {
+  let o = {}; try { o = JSON.parse(app?.look?.() || '{}') } catch {}
+  R.classList.toggle('in', !!app?.look); R.dataset.mode = o.mode || (app?.look || night.matches ? 'dark' : 'normal'); R.dataset.icons = o.icons === 'orig' ? 'colour' : o.icons || 'colour'; R.dataset.shape = o.shape || 'soft'
+  if (o.c) ['--c1', '--c2', '--c3', '--c4', '--acc'].forEach((k, i) => R.style.setProperty(k, o.c[i]))
+}
+nexusLook(); night.onchange = nexusLook
+const TABS = [['send', 'Send', 'Files'], ['get', 'From laptop', 'Laptop'], ['text', 'Text', 'Messages']]
+$('.dk').innerHTML = TABS.map(([v, n, i]) => `<button data-go="${v}">${ico(i)}${n}</button>`).join('')
+function goTo(v) { $('#home').dataset.v = v; $('#ttl').textContent = TABS.find(t => t[0] === v)[1]; for (const b of document.querySelectorAll('.dk button')) { const on = b.dataset.go === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (on) b.classList.remove('new') } scrollTo(0, 0) }
+$('.dk').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b.dataset.go) }
+goTo('send')
+window.nexusBack = () => { if ($('#home').hidden || $('#home').dataset.v === 'send') return false; goTo('send'); return true }
+$('#back').innerHTML = ln('m14 6-6 6 6 6'); $('#back').hidden = !app?.back; $('#back').onclick = () => { if (!nexusBack()) app.back() }
+$('#rescan').onclick = () => app.scan(); $('#sendText').innerHTML = ln(UP); $('#none').innerHTML = ico('Laptop') + '<p class="dim">Files shared on the laptop show up here.</p>'; $('#noText').innerHTML = ico('Messages') + '<p class="dim">Send a text or a link to the laptop, or get one from it.</p>'
+const scanBtn = (t = 'Scan the code') => (app?.scan ? `<button class="btn main big" onclick="NexusApp.scan()">${t}</button>` : '')
 let client = rid(); try { client = localStorage.nexusPhone ||= client } catch {}
 let token = location.hash.slice(1), me = null, close = null, linked = false
 if (token) history.replaceState(null, '', '/')
 
-const gate = html => { $('#gate').innerHTML = html; $('#gate').hidden = false; $('#home').hidden = true }
+const gate = html => { $('#gate').innerHTML = ico('Laptop') + html; $('#gate').hidden = false; $('#home').hidden = true }
 function askPin(msg = '') {
   me = null; isle()
-  gate(`<h1>Type the PIN</h1><p class="dim">It is on the laptop, under the QR code. Or scan the code with your camera.</p><form id="pf" style="display:grid;gap:14px;justify-items:center"><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="6 digit PIN" required><p class="sm bad" role="alert">${esc(msg)}</p><button class="btn main">Connect</button></form>`)
+  gate(`<h1>Type the PIN</h1><p class="dim">It is on the laptop, under the QR code. Or scan the code with your camera.</p><form id="pf" style="display:grid;gap:12px;width:100%"><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="6 digit PIN" required><p class="sm bad" role="alert">${esc(msg)}</p><button class="btn main big">Connect</button></form>`)
   $('#pf').onsubmit = e => { e.preventDefault(); join({ pin: $('#pin').value }) }
 }
 async function join(how) {
@@ -66,8 +143,8 @@ async function join(how) {
     listen()
   } catch (e) { e.code ? askPin(e.message) : lost() }
 }
-function lost() { gate('<h1>Cannot reach the laptop</h1><p class="dim">Check that sharing is on and both devices use the same Wi-Fi.</p><button class="btn main" onclick="location.reload()">Try again</button>') }
-function ended() { close?.(); close = null; me = null; stopAll(); isle(); gate('<h1>Sharing has stopped</h1><p class="dim">Start it again on the laptop, then scan the new code.</p>') }
+function lost() { gate('<h1>Cannot reach the laptop</h1><p class="dim">Check that sharing is on and both devices use the same Wi-Fi.</p><button class="btn main big" onclick="location.reload()">Try again</button>'); if (app) setTimeout(() => location.reload(), 3000) }
+function ended() { close?.(); close = null; me = null; stopAll(); isle(); gate('<h1>Sharing has stopped</h1><p class="dim">Start it again on the laptop, then scan the new code.</p>' + scanBtn()) }
 function listen() {
   close?.()
   close = live('/api/events', {
@@ -84,18 +161,22 @@ async function check() { // tells a lost line apart from a session that has ende
 }
 setInterval(() => { if (close) fetch('/api/ping', { method: 'POST' }).catch(() => {}) }, 4000)
 
+let old = new Set()
 function show(v) {
   const was = me?.status; me = v; isle()
   if (v.status === 'wait') return gate(`<h1>Press Allow on the laptop</h1><p id="code" class="num">${v.code}</p><p class="dim">Check that the laptop shows the same number.${tiny ? ' Then you can send files here.</p><p class="dim"><b>Keep this window open.</b> Closing it can drop the Wi-Fi.' : ''}</p>`)
-  if (v.status === 'no') { close?.(); close = null; stopAll(); gate('<h1>Disconnected</h1><p class="dim">The laptop did not allow this phone, or removed it.</p><button class="btn main" id="again">Ask again</button>'); $('#again').onclick = () => (token ? join({ token }) : askPin()); return }
+  if (v.status === 'no') { close?.(); close = null; stopAll(); gate('<h1>Disconnected</h1><p class="dim">The laptop did not allow this phone, or removed it.</p><button class="btn main big" id="again">Ask again</button>'); $('#again').onclick = () => (token ? join({ token }) : askPin()); return }
   if (was !== 'ok') { $('#gate').hidden = true; $('#home').hidden = false }
-  $('#none').hidden = v.out.length + v.texts.length > 0
+  if (was === 'ok') { if (v.out.some(f => !old.has(f.id)) && $('#home').dataset.v !== 'get') $('[data-go=get]').classList.add('new'); if (v.texts.some(t => !old.has(t.id)) && $('#home').dataset.v !== 'text') $('[data-go=text]').classList.add('new') }
+  old = new Set([...v.out, ...v.texts].map(x => x.id)); $('#none').hidden = v.out.length > 0; $('#noText').hidden = v.texts.length > 0
   list($('#outs'), [
-    ...v.out.map(f => [f.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main min" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a></div>`]),
-    ...v.texts.map(t => [t.id, `<div class="row"><p class="grow note">${esc(t.text)}</p><button class="btn min" data-copy>Copy</button></div>`]),
+    ...v.out.map(f => [f.id, `<div class="row">${ico(typeOf(f.name))}<div class="grow"><b class="cut">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a></div>`]),
+  ].reverse())
+  list($('#notes'), [
+    ...v.texts.map(t => [t.id, `<div class="row"><p class="grow note">${esc(t.text)}</p><button class="btn" data-copy>Copy</button></div>`]),
   ].reverse())
 }
-$('#outs').onclick = async e => {
+$('#outs').onclick = $('#notes').onclick = async e => {
   const a = e.target.closest('[data-f]'); if (a && app) { e.preventDefault(); const g = got[a.dataset.f]; if (!g || g.p < 0 || g.p === 100) app.save(a.dataset.f, a.download); return }
   if (a && key) { e.preventDefault(); const f = me.out.find(f => f.id === a.dataset.f), g = got[a.dataset.f]; if (f && (!g || g.p < 0 || g.p === 100)) fetchLocked(f); return }
   const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
@@ -122,7 +203,7 @@ async function fetchLocked(f) {
 
 /* ----- inside the NEXUS app the phone itself moves the files, so it goes on with the screen off ----- */
 function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? 'Try again' : g.p < 100 ? `Saving ${g.p}%` : 'Saved' }
-window.nexusSaved = g => { got[g.id] = g; if (me) show(me); $('#said').className = 'sm bad'; $('#said').textContent = g.error || '' }
+window.nexusSaved = g => { got[g.id] = g; if (me) show(me); $('#bad').textContent = g.error || '' }
 window.nexusFile = j => {
   let q = Q.find(q => q.id === j.id); if (!q) Q.push(q = { id: j.id, app: true, xhrs: new Set() })
   const was = q.state; Object.assign(q, { f: { name: j.name, size: j.size }, sent: j.sent, dir: j.dir, state: j.state, why: j.why, saved: j.saved })
@@ -130,7 +211,8 @@ window.nexusFile = j => {
   draw()
 }
 /* ----- sending ----- */
-$('#pick').innerHTML = folder('Send files to laptop', 'Photos, videos, anything. No size limit.')
+$('#pick').innerHTML = `${folder('', '').split('<span class="tx">')[0]}<b class="t">Send to the laptop</b><span class="dim">Photos, videos, anything. No size limit.</span><span class="btn main big">${ln(UP)}Choose files</span>`
+$('#pickDir').innerHTML = ln('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z') + 'Send a whole folder'
 $('#stuck').style.display = 'none'
 const tiny = /; wv\)/.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent)) // the sign-in window of the phone, not its browser
 $('#pick').onclick = () => {
@@ -262,13 +344,13 @@ function draw() {
   if (Date.now() - drawn < 200) { later = setTimeout(draw, 210); return }
   drawn = Date.now()
   const v = speed()
-  $('#upBox').hidden = !Q.length
+  $('#upBox').hidden = !Q.length; $('.p1').classList.toggle('on', Q.length > 0) // the list needs the room
   $('#keep').hidden = !Q.some(q => /wait|send|again/.test(q.state))
   const live = Q.filter(q => /wait|send|again/.test(q.state)), few = Q.length <= 40 ? Q : [...Q.filter(q => !live.includes(q)).slice(-15), ...live.slice(0, 20)] // a folder can hold thousands of files
   $('#stopAll').hidden = live.length < 2; $('#more').hidden = few === Q; $('#more').textContent = `${Q.length} files in all, ${Q.filter(q => q.state === 'done').length} saved`
   list($('#ups'), few.map(q => {
     const on = /wait|send|again/.test(q.state)
-    return [q.id, `<div class="row"><div class="grow"><b class="cut" style="display:block">${esc((q.dir ? q.dir + '/' : '') + (q.saved || q.f.name))}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn min" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
+    return [q.id, `<div class="row">${ico(typeOf(q.f.name))}<div class="grow"><b class="cut">${esc((q.dir ? q.dir + '/' : '') + (q.saved || q.f.name))}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
       const s = e.querySelector('[data-s]'), t = q.state === 'send' ? `${size(q.sent)} of ${size(q.f.size)}${v > 1e4 ? ` · ${size(v)}/s · ${left((q.f.size - q.sent) / v)}` : ''}` : q.state === 'failed' ? q.why : `${SAY[q.state]}${q.state === 'done' ? ' · ' + size(q.f.size) : ''}`
       if (s.textContent !== t) s.textContent = t
       s.className = 'sm num ' + (q.state === 'failed' ? 'bad' : 'dim')
@@ -280,8 +362,9 @@ function draw() {
 $('#ups').onclick = e => { const b = e.target.closest('[data-stop]'); if (b) stopOne(Q.find(q => q.id === b.dataset.stop)) }
 function isle() {
   const q = Q.find(q => /send|again/.test(q.state)), n = Q.filter(q => /wait|send|again/.test(q.state)).length
-  const t = me?.status !== 'ok' ? 'NEXUS share' : !linked ? 'Reconnecting…' : q?.state === 'again' ? 'Connection lost' : q ? `Sending ${Math.floor((q.sent / (q.f.size || 1)) * 100)}%${n > 1 ? ` · ${n} files left` : ''}` : `Connected to ${me.laptop}`
-  if ($('#isle').textContent !== t) $('#isle').textContent = t
+  const t = me?.status !== 'ok' ? 'NEXUS' : !linked ? 'Reconnecting…' : q?.state === 'again' ? 'Connection lost' : q ? `Sending ${Math.floor((q.sent / (q.f.size || 1)) * 100)}%${n > 1 ? ` · ${n} files left` : ''}` : me.laptop
+  if ($('#isle span').textContent !== t) $('#isle span').textContent = t
+  $('#rescan').hidden = !app?.look || n > 0
   $('#isle').style.setProperty('--po', q ? 1 : 0); if (q) $('#isle').style.setProperty('--p', (q.sent / (q.f.size || 1)) * 100 + '%')
   const go = q?.state === 'send' && linked
   $('#pick').classList.toggle('over', !!go)

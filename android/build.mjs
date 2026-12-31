@@ -17,6 +17,7 @@ const java = x => path.join(jdk, 'bin', x + win), files = (d, e) => fs.readdirSy
 try {
   run(path.join(tools, 'aapt2' + win), ['compile', '--dir', path.join(here, 'res'), '-o', at('res.zip')])
   fs.mkdirSync(at('assets')); fs.writeFileSync(at('assets', 'home.html'), fs.readFileSync(path.join(here, '..', 'phone-launcher.html'), 'utf8').replace(/<link rel="stylesheet"[^>]*>\r?\n/, '')) // the home screen; it never asks the internet for anything
+  for (const f of ['phone.html', 'common.js', 'seal.js']) fs.copyFileSync(path.join(here, '..', 'share', 'ui', f), at('assets', f)) // the page for files, in the same look
   run(path.join(tools, 'aapt2' + win), ['link', at('res.zip'), '-I', jar, '--manifest', path.join(here, 'AndroidManifest.xml'), '-A', at('assets'), '--java', at('gen'), '-o', at('raw.apk')])
   run(java('javac'), ['-encoding', 'UTF-8', '-source', '11', '-target', '11', '-Xlint:-options', '-nowarn', '-classpath', jar, '-d', at('cls'), ...files(path.join(here, 'src'), '.java'), ...files(at('gen'), '.java')])
   run(java('java'), ['-cp', path.join(tools, 'lib', 'd8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '29', '--lib', jar, '--output', out, ...files(at('cls'), '.class')])

@@ -38,6 +38,7 @@ Browser-e namuna, ar Android app-er bhitore asol launcher (`android/`, `Home.jav
 - [x] Home, All apps, Controls, Laptop ar Theme app-er design; icon-er rong wallpaper theke ashe
 - [x] One click open ar gaan phone-e nei
 - [x] Asol launcher: phone-er app, icon, dock, khuja, Controls, notification, Theme, nijer chobi, lock screen-er wallpaper
+- [x] App-er bhitorer page (scan, connect, Send, From laptop, Text) launcher-er design-e, wallpaper ar rong Theme theke
 - [ ] Asol phone-e launcher test: Home button, back, notification, icon, speed
 
 ### Phone file share (`share/`)

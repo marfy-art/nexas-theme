@@ -227,6 +227,7 @@ public class Home extends Activity {
       RoleManager r = getSystemService(RoleManager.class); if (!isHome() && r.isRoleAvailable(RoleManager.ROLE_HOME)) try { startActivityForResult(r.createRequestRoleIntent(RoleManager.ROLE_HOME), 7); return; } catch (ActivityNotFoundException ignored) { }
       go(new Intent(Settings.ACTION_HOME_SETTINGS)); }); }
     @JavascriptInterface public void photo() { run(() -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"); try { startActivityForResult(i, 8); } catch (ActivityNotFoundException e) { startActivityForResult(i.setAction(Intent.ACTION_GET_CONTENT), 8); } }); }
+    @JavascriptInterface public void look(String json, String jpeg) { work.execute(() -> { try { Look.keep(Home.this, json, jpeg); } catch (IOException | RuntimeException ignored) { } }); }
     @JavascriptInterface public void wallpaper(String jpeg) { work.execute(() -> { boolean ok = false; try { byte[] b = Base64.decode(jpeg.substring(jpeg.indexOf(',') + 1), Base64.DEFAULT); Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length); if (m != null) { WallpaperManager.getInstance(Home.this).setBitmap(m, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK); ok = true; } } catch (IOException | RuntimeException ignored) { } js(ok ? "say(P,'It is on the lock screen now')" : "say(P,'This phone did not allow that')"); }); }
   }
   @Override protected void onActivityResult(int code, int ok, Intent d) {
