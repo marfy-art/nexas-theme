@@ -35,7 +35,8 @@ Eta browser-e chole. App, file ar setting gulo namuna, asol computer-er kichu bo
 
 Shudhu design, asol launcher na. Browser-e khule click kora jay.
 
-- [x] Home, All apps, Controls ar Laptop page-er design
+- [x] Home, All apps, Controls, Laptop ar Theme app-er design; icon-er rong wallpaper theke ashe
+- [x] One click open ar gaan phone-e nei
 - [ ] User design pochondo korle Android app-er moddhe asol launcher
 
 ### Phone file share (`share/`)
