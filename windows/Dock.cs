@@ -100,7 +100,10 @@ class Dock : Form {
           if (i == over) using (var hv = Round(new RectangleF(x + 2 * z, (r.Height - c) / 2 + 1, c - 4 * z, c - 2), 13 * z)) using (var hb = new SolidBrush(Color.FromArgb(38, ink))) g.FillPath(hb, hv);
           if (i == 0) { float q = 9.5f * z, o = ix + (s - q * 2 - 3 * z) / 2, v = iy + (s - q * 2 - 3 * z) / 2; for (int k = 0; k < 4; k++) using (var t = Round(new RectangleF(o + (k % 2) * (q + 3 * z), v + (k / 2) * (q + 3 * z), q, q), 3 * z)) g.FillPath(soft, t); continue; }
           if (i < mine.Count) {
-            using (var f = new Font("Segoe MDL2 Assets", 20 * z, GraphicsUnit.Pixel)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(mine[i][1], f, soft, new RectangleF(x, iy + z, c, s), sf); }
+            if (mine[i][0] == "files") using (var line2 = new Pen(ink, 1.5f * z) { LineJoin = LineJoin.Round }) using (var q = new GraphicsPath()) { // Windows' folder sign looks like a sheet of paper
+              float u = 21 * z, a1 = x + (c - u) / 2, b1 = iy + (s - u * .78f) / 2, e1 = a1 + u, d1 = b1 + u * .78f, k = 5 * z; q.AddArc(a1, b1, k, k, 180, 90); q.AddLine(a1 + u * .36f, b1, a1 + u * .5f, b1 + u * .14f); q.AddArc(e1 - k, b1 + u * .14f, k, k, 270, 90); q.AddArc(e1 - k, d1 - k, k, k, 0, 90); q.AddArc(a1, d1 - k, k, k, 90, 90); q.CloseFigure(); g.DrawPath(line2, q);
+            }
+            else using (var f = new Font("Segoe MDL2 Assets", 20 * z, GraphicsUnit.Pixel)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(mine[i][1], f, soft, new RectangleF(x, iy + z, c, s), sf); }
             bool on = open.Contains(mine[i][0]), away = open.Contains(mine[i][0] + "-"); if (on || away) { float w = (on ? 16 : 6) * z; using (var t = Round(new RectangleF(x + (c - w) / 2, r.Height - 7.5f * z, w, 3 * z), 1.4f * z)) g.FillPath(soft, t); } continue;
           }
           var it = It(i); if (it.icon != null) g.DrawImage(it.icon, ix, iy, s, s);

@@ -31,6 +31,13 @@ Eta browser-e chole. App, file ar setting gulo namuna, asol computer-er kichu bo
 - [x] Drag kore ek shathe select, move ar line up
 - [x] Lukano, fire ana, undo ar reset
 
+### Phone launcher (`phone-launcher.html`)
+
+Shudhu design, asol launcher na. Browser-e khule click kora jay.
+
+- [x] Home, All apps, Controls ar Laptop page-er design
+- [ ] User design pochondo korle Android app-er moddhe asol launcher
+
 ### Phone file share (`share/`)
 
 Eta asol, namuna na.
