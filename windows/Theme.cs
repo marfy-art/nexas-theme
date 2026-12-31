@@ -44,8 +44,12 @@ class Theme : Form {
   static readonly HashSet<IntPtr> taken = new HashSet<IntPtr>(); readonly string device;
   // The island can bring the desktop over the windows for a moment
   public string Device { get { return device; } } public bool Up { get; private set; } bool lifting;
-  public void Lift(bool yes) { if (Up == yes || closing) return; Up = yes; lifting = true; SetWindowPos(Handle, (IntPtr)(yes ? -1 : BOTTOM), 0, 0, 0, 0, NOMOVE | NOSIZE | NOACTIVATE); lifting = false; if (yes) Activate(); }
-  public bool Quiet { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); return t.ToString().Contains(" quiet"); } }
+  public void Lift(bool yes, bool take = true) { if (Up == yes || closing) return; Up = yes; lifting = true; SetWindowPos(Handle, (IntPtr)(yes ? -1 : BOTTOM), 0, 0, 0, 0, NOMOVE | NOSIZE | NOACTIVATE); lifting = false; if (yes && take) Activate(); }
+  // The title says it all: "NEXUS desktop #46545f quiet full front |files,share,settings-|". A minus: that window is minimised.
+  string Title { get { var t = new StringBuilder(300); if (page != IntPtr.Zero) GetWindowText(page, t, 300); return t.ToString(); } }
+  bool Says(string s) { var t = Title; int i = t.IndexOf('|'); return (i < 0 ? t : t.Substring(0, i)).Contains(s); }
+  public bool Quiet { get { return Says(" quiet"); } } public bool Full { get { return Says(" full"); } } public bool Wants { get { return Says(" front"); } }
+  public string[] Open { get { var p = Title.Split('|'); return p.Length > 1 && p[1] != "" ? p[1].Split(',') : new string[0]; } }
   public bool Ready { get { return page != IntPtr.Zero; } }
   // The page puts its colour in its title: "NEXUS desktop #46545f"
   public Color Tint { get { var t = new StringBuilder(120); if (page != IntPtr.Zero) GetWindowText(page, t, 120); int i = t.ToString().IndexOf('#'), c; return i > 0 && t.Length >= i + 7 && int.TryParse(t.ToString(i + 1, 6), System.Globalization.NumberStyles.HexNumber, null, out c) ? Color.FromArgb(255, Color.FromArgb(c)) : global::Dock.Tint; } }

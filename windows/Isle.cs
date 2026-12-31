@@ -60,6 +60,8 @@ class Isle : Form {
       // Another window was picked: the desktop goes back under it
       if (up) { uint p; Wins.GetWindowThreadProcessId(f, out p); bool ours = p == System.Diagnostics.Process.GetCurrentProcess().Id; if (ours) mine = true; else if (f != IntPtr.Zero && (mine || f != before)) { t.Lift(false); up = false; } }
     }
+    if (t != null && !up && t.Wants) up = Front(device, false); // a window came over from the other screen
+    if (up && hired) { if (t.Open.Length > 0) used = true; else if (used) { t.Lift(false); up = hired = false; if (before != IntPtr.Zero && Wins.All().Contains(before)) Wins.Show(before); } }
     bool news = !up && note != null && DateTime.Now < until && (t == null || !t.Quiet), edge = a.Contains(m) && m.Y <= a.Top + 1 && Math.Abs(m.X - mid) < 200 * z, near = part > .5 && Rectangle.Inflate(now, (int)(20 * z), (int)(20 * z)).Contains(m);
     wait = edge || near ? Math.Min(wait + 1, 12) : Math.Max(0, wait - 1); if (news && near) until = DateTime.Now.AddSeconds(2); // it stays while the mouse is on it
     bool want = up || (covered && !full && (news || wait > 4 || always)); double to = want ? 1 : 0;
@@ -98,10 +100,11 @@ class Isle : Form {
     if (t.Up) { t.Lift(false); if (before != IntPtr.Zero) Wins.Show(before); return; }
     Rise(t);
   }
-  void Rise(Theme t) { before = GetForegroundWindow(); mine = false; wait = 0; t.Lift(true); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
+  bool hired, used; // hired: brought up for one window, so it goes back down when that is closed
+  void Rise(Theme t, bool take = true) { before = GetForegroundWindow(); mine = false; hired = used = false; wait = 0; t.Lift(true, take); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
   // Brings the desktop of one screen over its windows, when there are any
-  public static void Front(string device) {
-    var i = all.Find(x => x.device == device); var t = i == null ? null : i.theme(device); if (t == null || t.Up) return; var a = i.Area;
-    if (Wins.All().Any(h => { Wins.RECT w; return !Wins.IsIconic(h) && Wins.GetWindowRect(h, out w) && Rectangle.FromLTRB(w.L, w.T, w.R, w.B).IntersectsWith(a); })) i.Rise(t);
+  public static bool Front(string device, bool take = true) {
+    var i = all.Find(x => x.device == device); var t = i == null ? null : i.theme(device); if (t == null || t.Up) return false; var a = i.Area;
+    if (Wins.All().Any(h => { Wins.RECT w; return !Wins.IsIconic(h) && Wins.GetWindowRect(h, out w) && Rectangle.FromLTRB(w.L, w.T, w.R, w.B).IntersectsWith(a); })) { i.Rise(t, take); i.hired = true; return true; } return false;
   }
 }

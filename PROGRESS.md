@@ -109,6 +109,11 @@ Eta asol, namuna na.
 - [x] Prothombar kholar setup, Settings > About theke abar
 - [x] Theme-er nijer File manager: folder, drive, khuja, copy, paste, rename, phone-e pathano, Recycle Bin
 - [x] File manager: tab, pashe C/D/E ar tader folder, address lekha, drag kore move, ZIP, undo, pin, recent, details, 6 rokom view
+- [x] File manager puro screen niye khole; window tene laptop theke monitor-e neya jay
+- [x] Ekta-i taskbar: side bar-er Files, Share, One click open ar Look ekhon niche
+- [x] Bluetooth list island-e: connect, disconnect, battery, notun device pair, remove
+- [ ] Asol device diye Bluetooth connect, pair ar remove dekha
+- [ ] Asol mouse diye window ek screen theke onno screen-e tana
 - [x] Theme-er nijer Settings, Photos, Notes, Calendar, Calculator
 - [ ] File manager-e asol delete, ferot ana (Restore) ar paste nije kore dekha
 - [ ] Installer, update, ar uninstall korle shob ager moto

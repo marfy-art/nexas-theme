@@ -27,6 +27,14 @@ function ask(what, args, ms) {
 }
 // The Wi-Fi networks around: [{ ssid, bars, lock, known, on }]
 export const nets = async scan => FAKE ? [{ ssid: 'Test net', bars: 80, lock: true, known: false, on: false }] : await ask('nets', [scan ? 1 : 0], 12e3) || []
+// Bluetooth: what is paired and what is near. "do" gives ok, fail, away (switched off or too far), gone or busy.
+const BLUE = { look: 5e3, stop: 5e3, pair: 7e4, yes: 5e3, no: 5e3, remove: 2e4, on: 2e4, off: 2e4 }
+export const blue = async () => FAKE ? { devices: [{ id: 'Bluetooth#1', name: 'Test headphones', on: false, kind: 'audio', can: true, power: -1 }, { id: 'Bluetooth#2', name: 'Test mouse', on: true, kind: 'mouse', can: false, power: 80 }], found: [{ id: 'Bluetooth#3', name: 'New speaker', kind: 'audio' }], looking: false, pin: '', pinKind: '' } : await ask('blue', ['list', '', ''], 12e3)
+export async function blueDo(what, id = '', text = '') {
+  if (!Object.hasOwn(BLUE, what) || typeof id !== 'string' || typeof text !== 'string' || id.length > 300 || text.length > 16 || /[\0-\x1f]/.test(id + text) || (['pair', 'remove', 'on', 'off'].includes(what) && !id.startsWith('Bluetooth'))) return 'bad'
+  if (FAKE) { done.push(['blue', what, id]); return 'ok' }
+  return await ask('blue', [what, id, text], BLUE[what]) || 'fail'
+}
 // The password goes to Windows only. It is not kept or written anywhere here.
 export async function join(ssid, pass = '') {
   if (typeof ssid !== 'string' || typeof pass !== 'string' || !ssid || Buffer.byteLength(ssid) > 32 || /[\0-\x1f]/.test(ssid + pass) || (pass && (pass.length < 8 || pass.length > 63))) return 'bad'

@@ -16,7 +16,7 @@ import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
 import * as disk from './disk.mjs'
 import { apps, canApps, desktopDirs, desktopDo, desktopItems, fileOf, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
-import { join, nets, pc, pcDo } from './pc.mjs'
+import { blue, blueDo, join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import * as seal from './seal.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
@@ -493,6 +493,7 @@ async function desk(req, res, url) {
       res.writeHead(200, { 'content-type': 'image/' + t[1].toLowerCase().replace(/^(jpg|jfif)$/, 'jpeg'), 'content-length': st.size, 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin' })
       return await pipeline(fs.createReadStream(f, { end: Math.max(0, st.size - 1) }), res)
     }
+    if (p === '/api/blue') return json(res, await blue() || { devices: [], found: [] })
     if (p === '/api/nets') return json(res, { nets: await nets(url.searchParams.has('scan')) })
     if (p === '/api/thumb') {
       const f = await picture(url.searchParams.get('id')); if (!f) throw new Bad(404, 'No picture.')
@@ -519,6 +520,7 @@ async function desk(req, res, url) {
   if (p === '/api/pc') {
     if ((b.do === 'join' || b.do === 'wifi' && String(b.v) === '0') && [...S.devs.values()].some(d => d.status === 'ok' && online(d))) throw new Bad(409, 'A phone is connected through this Wi-Fi. Disconnect it first.')
     if (b.do === 'join') { const r = await join(b.v, b.pass); if (r !== 'ok') throw new Bad(r === 'bad' ? 400 : 409, r === 'bad' ? 'A Wi-Fi password has 8 to 63 characters.' : r === 'password' ? 'That password did not work.' : 'Could not connect to this Wi-Fi.'); return json(res, { ok: true }) }
+    if (b.do === 'blue') { const r = await blueDo(b.v, b.id, b.text); if (r !== 'ok') throw new Bad(r === 'bad' ? 400 : 409, { bad: 'That is not a Bluetooth device.', away: 'It did not answer. Is it switched on and near?', gone: 'This device is no longer there.', busy: 'Another device is being paired.' }[r] || (b.v === 'pair' ? 'Pairing did not work. Is it still in pairing mode?' : 'Windows could not do that.')); return json(res, { ok: true }) }
     if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
     return json(res, { ok: true })
   }
@@ -526,7 +528,7 @@ async function desk(req, res, url) {
   if (p === '/api/goto') { const r = await disk.where(b, INBOX); if (!r) throw new Bad(404, 'There is no folder with that address.'); return json(res, r) }
   if (p === '/api/pin') { const f = await fileOf(b.v) || await disk.folderOf(b.v, INBOX); if (!f) throw new Bad(404, 'This is no longer there.'); await remember({ pins: [...pins().filter(x => x !== f), ...(b.on ? [f] : [])].slice(-40) }); return json(res, { ok: true }) }
   if (p === '/api/bin') { const e = await disk.binDo(b.do, b.ids); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
-  if (p === '/api/page') { S.page = { open: b.open === 'files' ? 'files' : '', n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
+  if (p === '/api/page') { S.page = { open: /^(apps|files|share|launch|look|hello|photos|notes|calendar|calc|settings)$/.test(b.open) ? b.open : '', show: !!b.show, n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
   if (p === '/api/send') { // files picked in the Files page, for the phone
     if (!S.on) throw new Bad(409, 'Start sharing first.')
     const l = Array.isArray(b.ids) ? await Promise.all(b.ids.slice(0, 200).map(async i => { const f = await fileOf(i), st = f && await fsp.stat(f).catch(() => null); return st?.isFile() && { f, st } })) : []

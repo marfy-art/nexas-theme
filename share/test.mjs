@@ -263,6 +263,14 @@ test('Files page: undo, address, pins, ZIP and drag keep to the rules', async ()
   for (const x of ['tree?id=docs', 'recent', 'peek?id=' + u.id]) assert.equal((await fetch(P + '/api/' + x)).status, 401, x)
   for (const x of ['goto', 'pin', 'file']) { assert.equal((await fetch(D + '/api/' + x, { method: 'POST', body: '{}' })).status, 403, x); assert.notEqual((await fetch(P + '/api/' + x, { method: 'POST', headers: { 'x-nexus': '1' }, body: '{}' })).status, 200, x) }
 })
+test('Bluetooth list and taskbar buttons: only known things, only from the laptop page', async () => {
+  const say = b => fetch(D + '/api/pc', { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify({ do: 'blue', ...b }) }).then(r => r.status)
+  const l = await (await fetch(D + '/api/blue')).json(); assert.equal(l.devices.length, 2); assert.equal(await say({ v: 'on', id: l.devices[0].id }), 200); assert.equal(await say({ v: 'look' }), 200)
+  assert.equal(await say({ v: 'on', id: 'USB#1' }), 400); assert.equal(await say({ v: 'format', id: 'Bluetooth#1' }), 400); assert.equal(await say({ v: 'pair', id: 'Bluetooth\n1' }), 400); assert.equal(await say({ v: 'pair' }), 400)
+  assert.notEqual((await fetch(P + '/api/blue')).status, 200, 'phones cannot see it')
+  const page = async open => { await fetch(D + '/api/page', { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify({ open, n: 2, show: true }) }); return (await state()).page }
+  let p = await page('share'); assert.equal(p.open, 'share'); assert.equal(p.n, '2'); assert.equal(p.show, true); p = await page('javascript:x'); assert.equal(p.open, '')
+})
 test('through a router: locked with the key from the code', async () => {
   const seal = await import('./seal.mjs'), Seal = new Function(fs.readFileSync(path.join(here, 'ui', 'seal.js'), 'utf8') + ';return Seal')()
   for (const n of [0, 1, 15, 16, 63, 64, 65, 5000]) { const k = crypto.randomBytes(32), d = crypto.randomBytes(n); assert.deepEqual(seal.open(k, Buffer.from(Seal.close(new Uint8Array(k), d, 'x')), 'x'), d); assert.deepEqual(Buffer.from(Seal.open(new Uint8Array(k), seal.close(k, d, 'x'), 'x')), d); assert.equal(seal.open(k, seal.close(k, d, 'x'), 'y'), null) }
