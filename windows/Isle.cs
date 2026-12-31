@@ -96,6 +96,12 @@ class Isle : Form {
     if (sign[0] == 'n' && note != null) { var n = note; until = DateTime.MinValue; var j = new JavaScriptSerializer(); ThreadPool.QueueUserWorkItem(_ => { if (n.aumid != "") Nexus.Post("launch", 4000, j.Serialize(new { id = n.aumid })); Nexus.Post("pc", 4000, "{\"do\":\"dismiss\",\"v\":" + j.Serialize(n.id) + "}"); }); return; }
     if (t == null) return;
     if (t.Up) { t.Lift(false); if (before != IntPtr.Zero) Wins.Show(before); return; }
-    before = GetForegroundWindow(); mine = false; wait = 0; t.Lift(true); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13);
+    Rise(t);
+  }
+  void Rise(Theme t) { before = GetForegroundWindow(); mine = false; wait = 0; t.Lift(true); global::Dock.Raise(); SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
+  // Brings the desktop of one screen over its windows, when there are any
+  public static void Front(string device) {
+    var i = all.Find(x => x.device == device); var t = i == null ? null : i.theme(device); if (t == null || t.Up) return; var a = i.Area;
+    if (Wins.All().Any(h => { Wins.RECT w; return !Wins.IsIconic(h) && Wins.GetWindowRect(h, out w) && Rectangle.FromLTRB(w.L, w.T, w.R, w.B).IntersectsWith(a); })) i.Rise(t);
   }
 }

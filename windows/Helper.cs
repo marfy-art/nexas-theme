@@ -24,7 +24,7 @@ using Windows.Media.Control;
 static class Helper {
   [DllImport("user32.dll")] static extern bool LockWorkStation();
 
-  static readonly object gate = new object(); static readonly JavaScriptSerializer json = new JavaScriptSerializer(); static readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
+  static readonly object gate = new object(); static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; static readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
   static string last = ""; static int bri = -1, turn; static List<object> notes; static IReadOnlyList<Radio> radios; static GlobalSystemMediaTransportControlsSessionManager media;
 
   [MTAThread] static void Main() {
@@ -42,6 +42,7 @@ static class Helper {
     Try(() => {
       if (p[0] == "nets") lock (wlan) a = Wifi.List(Text(p[1]) == "1");
       else if (p[0] == "file") { var v = p[1].Split(',').Select(Text).ToArray(); a = Shell.Do(v[0], v.Skip(1).ToArray()); }
+      else if (p[0] == "disk") { var v = p[1].Split(',').Select(Text).ToArray(); a = Disk.Do(v[0], v.Skip(1).ToArray()); }
       else if (p[0] == "join") { var v = p[1].Split(','); lock (wlan) a = Wifi.Join(Text(v[0]), Text(v[1])); }
       else if (p[0] == "thumb") { var v = p[1].Split(','); pics.Wait(); try { a = Thumb.Save(Text(v[0]), Text(v[1])); } finally { pics.Release(); } }
     });

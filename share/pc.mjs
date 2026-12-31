@@ -34,6 +34,7 @@ export async function join(ssid, pass = '') {
   return await ask('join', [ssid, pass], 25e3) || 'fail'
 }
 export const fileDo = (what, files) => FAKE ? (done.push([what, ...files]), Promise.resolve(true)) : ask('file', [what, ...files], 60e3)
+export const disk = (what, ...a) => FAKE ? (done.push([what, ...a]), Promise.resolve(what === 'restore' || what === 'empty' ? true : what === 'bin' ? [{ path: 'C:\\$Recycle.Bin\\x', name: 'old.txt', folder: false, size: 3, at: 1, from: 'Desktop' }] : what === 'drives' ? [{ path: 'C:\\', name: 'Test', total: 100, free: 40, kind: 'fixed' }, { path: 'D:\\', name: 'Test 2', total: 100, free: 40, kind: 'fixed' }] : null)) : ask('disk', [what, ...a], 20e3)
 export const thumb = (file, out) => FAKE ? Promise.resolve(false) : ask('thumb', [file, out], 15e3)
 export function pc() { start(); return state }
 export function pcDo(what, v = '') {

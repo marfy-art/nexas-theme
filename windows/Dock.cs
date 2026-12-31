@@ -34,7 +34,7 @@ class Dock : Form {
   /* ---------- what is on it, the same on every screen ---------- */
   class Item { public string key, name, exe, link; public IntPtr win; public Bitmap icon; }
   static List<Item> pins, items = new List<Item>(); static string sign = ""; static readonly Dictionary<IntPtr, Item> known = new Dictionary<IntPtr, Item>();
-  static readonly List<Dock> all = new List<Dock>(); static Timer read; public static Color Tint = Color.FromArgb(70, 84, 96); public static new ContextMenuStrip Menu; public static Func<Color> Ask;
+  static readonly List<Dock> all = new List<Dock>(); static Timer read; public static Color Tint = Color.FromArgb(70, 84, 96); public static new ContextMenuStrip Menu; public static Func<Color> Ask; public static Func<string, bool> Files;
 
   public static void Open(IEnumerable<Screen> screens) {
     if (all.Count > 0) return; pins = Pins(); Read(); foreach (var s in screens) { var d = new Dock(s); all.Add(d); d.Show(); }
@@ -112,12 +112,15 @@ class Dock : Form {
   protected override void OnMouseUp(MouseEventArgs e) {
     int i = At(e.X); tip.Hide(this); var it = i > 0 && i <= items.Count ? items[i - 1] : null;
     if (e.Button == MouseButtons.Right) {
+      if (it != null && it.win == IntPtr.Zero && it.link != null) { var o = new ContextMenuStrip(); o.Items.Add(it.exe != null && it.exe.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) ? "Open the Windows File Explorer" : "Open", null, (s, a) => { try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { } }); o.Show(Cursor.Position); return; }
       if (it == null || it.win == IntPtr.Zero) { Menu.Show(Cursor.Position); return; }
       var m = new ContextMenuStrip(); m.Items.Add("Close window", null, (s, a) => Wins.Close(it.win)); m.Items.Add("Minimise", null, (s, a) => Wins.Min(it.win)); m.Show(Cursor.Position); return;
     }
     if (e.Button != MouseButtons.Left) return;
+    bool folder = it != null && it.win == IntPtr.Zero && it.exe != null && it.exe.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase);
     if (i == 0) { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
     else if (it == null) return;
+    else if (folder && Files != null && Files(device)) { } // the NEXUS Files page instead of the Windows one
     else if (it.win == IntPtr.Zero) try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { }
     else if (it.win == GetForegroundWindow()) Wins.Min(it.win); else Wins.Show(it.win);
   }

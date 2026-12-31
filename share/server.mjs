@@ -14,7 +14,8 @@ import { Transform } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { qrSvg } from './qr.mjs'
 import { openPortal } from './portal.mjs'
-import { apps, canApps, desktopDo, desktopItems, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
+import * as disk from './disk.mjs'
+import { apps, canApps, desktopDirs, desktopDo, desktopItems, fileOf, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
 import { join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
 import * as seal from './seal.mjs'
@@ -28,7 +29,7 @@ let INBOX = process.env.NEXUS_DIR || HOME_BOX // where files from the phone go, 
 let PARTS = path.join(INBOX, '.nexus-parts')
 const PHONE_PORT = +(process.env.NEXUS_PHONE_PORT || 8790), DESK_PORT = +(process.env.NEXUS_DESK_PORT || 8791)
 const CHUNK = 4 << 20, SPARE = 200 << 20, IDLE_STOP = 30 * 60e3, ALONE_STOP = 6 * 60e3, PART_DAYS = 7
-const PIC = /\.(jpe?g|png|webp|gif)$/i
+const PIC = /\.(jpe?g|png|webp|gif)$/i, VIEW = /\.(jpe?g|jfif|png|webp|gif|bmp|avif)$/i
 const OUTBOX = path.join(os.tmpdir(), 'nexus-share-out-' + process.pid)
 
 const id = (n = 16) => crypto.randomBytes(n).toString('base64url')
@@ -50,7 +51,7 @@ const link = () => (S.on && S.ip ? `http://${S.ip}:${S.port}` : '')
 const onOwn = ip => !!H.ip && String(ip).replace('::ffff:', '').startsWith(H.ip.replace(/\d+$/, ''))
 const secret = () => (S.ip === H.ip ? S.token : S.key.toString('base64url'))
 const deskView = () => ({
-  on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note,
+  page: S.page, on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note,
   hotspot: { can: H.can, allow: H.allow, state: H.state, ip: H.ip, why: H.why, joined: H.joined, ...(H.state === 'on' && { ssid: H.ssid, pass: H.pass, qr: H.qr }) }, qr: S.on && S.ip ? qrSvg(`${link()}/#${secret()}`) : '',
   devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d), safe: !!d.key || onOwn(d.addr) })),
   out: S.out.map(({ id, name, size }) => ({ id, name, size })),
@@ -478,6 +479,16 @@ async function desk(req, res, url) {
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
     if (p === '/api/pc') return json(res, pc())
+    if (p === '/api/places') return json(res, await disk.start(INBOX))
+    if (p === '/api/dir') return json(res, await disk.list(url.searchParams.get('id') || '', INBOX, await desktopDirs()))
+    if (p === '/api/find') return json(res, await disk.search(url.searchParams.get('id') || '', url.searchParams.get('q') || '', INBOX))
+    if (p === '/api/bin') return json(res, await disk.bin())
+    if (p === '/api/view') { // a picture in full size, for the Photos page
+      const f = await fileOf(url.searchParams.get('id')), t = f && VIEW.exec(f), st = t && await fsp.stat(f).catch(() => null)
+      if (!st?.isFile()) throw new Bad(404, 'Not found.')
+      res.writeHead(200, { 'content-type': 'image/' + t[1].toLowerCase().replace(/^(jpg|jfif)$/, 'jpeg'), 'content-length': st.size, 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin' })
+      return await pipeline(fs.createReadStream(f, { end: Math.max(0, st.size - 1) }), res)
+    }
     if (p === '/api/nets') return json(res, { nets: await nets(url.searchParams.has('scan')) })
     if (p === '/api/thumb') {
       const f = await picture(url.searchParams.get('id')); if (!f) throw new Bad(404, 'No picture.')
@@ -507,7 +518,16 @@ async function desk(req, res, url) {
     if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
     return json(res, { ok: true })
   }
-  if (p === '/api/file') { const e = await desktopDo(b.do, b.ids, b.name); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
+  if (p === '/api/file') { const e = await desktopDo(b.do, b.ids, b.name, b.dir, INBOX); if (typeof e === 'string' && e) throw new Bad(409, e); return json(res, { ok: true, ...e }) }
+  if (p === '/api/bin') { const e = await disk.binDo(b.do, b.ids); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
+  if (p === '/api/page') { S.page = { open: b.open === 'files' ? 'files' : '', n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
+  if (p === '/api/send') { // files picked in the Files page, for the phone
+    if (!S.on) throw new Bad(409, 'Start sharing first.')
+    const l = Array.isArray(b.ids) ? await Promise.all(b.ids.slice(0, 200).map(async i => { const f = await fileOf(i), st = f && await fsp.stat(f).catch(() => null); return st?.isFile() && { f, st } })) : []
+    if (!l.length || l.some(x => !x)) throw new Bad(409, 'Only files can be sent from here. For a folder, use Folder in Share.')
+    for (const { f, st } of l) if (!S.out.some(o => o.path === f)) S.out.push({ id: id(9), name: cleanName(path.basename(f)), size: st.size, path: f, kept: true })
+    S.used = Date.now(); push(); return json(res, { ok: true })
+  }
   if (p === '/api/quit') { json(res, { ok: true }); await stop(); await hotTurn; process.exit() }
   if (p === '/api/start') { S.note = ''; await start() }
   else if (p === '/api/stop') await stop()

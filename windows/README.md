@@ -3,6 +3,8 @@
 Double-click `NEXUS.exe`. NEXUS takes the place of the desktop on every screen: over the wallpaper and icons, under every window. Its own taskbar sits in the middle at the bottom, with your pinned and open apps. It makes room for windows and comes back when the mouse touches the bottom edge.
 
 - Your real desktop files, Start menu apps and phone sharing work in it. Double-click a file to open it.
+- **Files** is the theme's own file manager: folders, drives, search, copy, paste, rename, send to phone, and the Recycle Bin. The File Explorer button on the NEXUS taskbar opens it too. Right-click that button for the Windows one.
+- **Settings, Photos, Notes, Calendar and Calculator** are also pages of the theme. Settings has a button to Windows' own page where Windows has more. Notes and calendar are kept inside NEXUS on this laptop only.
 - Right-click an empty part or a pinned app of the NEXUS taskbar for the menu: **NEXUS theme on the desktop** (on or off), **Use the NEXUS taskbar**, **Show the Windows taskbar for 15 seconds** (for the icons next to its clock), **Start with Windows** and **Quit**.
 - It hides the Windows taskbar and changes one setting, "automatically hide the taskbar". Turn the theme off, quit, or even crash, and it is set back. After a power cut that happens at the next sign-in.
 - The island changes the real volume, brightness, Wi-Fi and Bluetooth, and controls the song that plays.

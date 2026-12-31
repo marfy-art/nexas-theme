@@ -22,7 +22,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
 const MASTER = crypto.randomBytes(32)
 let child
 async function boot() {
-  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_KEY: MASTER.toString('base64url'), NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_APPS: 'fake', NEXUS_DESKTOP: path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui'), NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
+  child = spawn(process.execPath, [path.join(here, 'server.mjs'), '--no-open'], { env: { ...process.env, NEXUS_DIR: DIR, NEXUS_KEY: MASTER.toString('base64url'), NEXUS_PICK: PICK, NEXUS_HOTSPOT: 'fake', NEXUS_APPS: 'fake', NEXUS_HOME: path.join(DIR, 'home'), NEXUS_DESKTOP: path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui'), NEXUS_PHONE_PORT: PP, NEXUS_DESK_PORT: DP }, stdio: ['ignore', 'pipe', 'inherit'] })
   for (let i = 0; i < 50; i++) { try { await fetch(D + '/api/hello'); return } catch { await wait(100) } }
   throw new Error('server did not start')
 }
@@ -229,6 +229,22 @@ test('right-click on the desktop: ids only, safe names, only from the laptop pag
   for (const b of [{ do: 'copy', ids: [id] }, { do: 'props', ids: [id] }, { do: 'paste' }, { do: 'rename', ids: [id], name: 'phone.html' }]) assert.equal((await desk('file', b)).status, 200, b.do)
   for (const b of [{ do: 'delete', ids: [] }, { do: 'delete', ids: ['C:\\Windows'] }, { do: 'delete', ids: 'x' }, { do: 'format', ids: [id] }, { do: 'rename', ids: [id], name: '..\\x' }, { do: 'rename', ids: [id], name: 'a/b' }, { do: 'rename', ids: [id], name: 'nul.txt' }, { do: 'rename', ids: [id], name: other }]) assert.equal((await desk('file', b)).status, 409, JSON.stringify(b))
   assert.equal((await fetch(D + '/api/file', { method: 'POST', body: '{"do":"paste"}' })).status, 403, 'other websites cannot'); assert.equal((await fetch(P + '/api/file', { method: 'POST', body: '{}' })).status, 401, 'phones cannot')
+})
+test('Files page: folders by number only, fixed folders stay, phones cannot', async () => {
+  const docs = path.join(DIR, 'home', 'Documents'); fs.mkdirSync(path.join(docs, 'Deep', 'er'), { recursive: true }); fs.writeFileSync(path.join(docs, 'a.txt'), 'hello'); fs.writeFileSync(path.join(docs, 'Deep', 'er', 'My Plan.txt'), 'x'); fs.writeFileSync(path.join(docs, 'p.png'), 'png'); fs.writeFileSync(path.join(docs, 'desktop.ini'), 'x')
+  const get = async u => (await fetch(D + '/api/' + u)).json(), l = await get('dir?id=docs'), by = n => l.items.find(i => i.name === n), file = (b, s) => desk('file', b).then(r => (assert.equal(r.status, s, JSON.stringify(b)), r.json()))
+  assert.deepEqual(l.items.map(i => i.name).sort(), ['Deep', 'a.txt', 'p.png']); assert.equal(by('a.txt').size, 5); assert.deepEqual(l.crumbs.map(c => c.name), ['Documents'])
+  const home = await get('places'); assert.ok(!JSON.stringify([l, home]).includes('nexus-test-'), 'no path is ever told')
+  assert.deepEqual((await get('dir?id=' + by('Deep').id)).crumbs.map(c => c.name), ['Documents', 'Deep']); assert.equal((await get('find?id=docs&q=plan')).items[0].in, 'er')
+  for (const id of ['C:%5CWindows', '..', '', 'constructor', 'e0000000000000000']) assert.equal((await get('dir?id=' + id)).error, 'gone', id)
+  const made = await file({ do: 'newdir', dir: 'docs' }, 200), moved = await file({ do: 'rename', ids: [made.id], name: 'Mine' }, 200); assert.ok(fs.existsSync(path.join(docs, 'Mine'))); assert.ok(moved.id)
+  await file({ do: 'rename', ids: [moved.id], name: '..\\x' }, 409); await file({ do: 'newdir', dir: 'C:\\' }, 409); await file({ do: 'paste', dir: 'docs' }, 200); await file({ do: 'copy', ids: [by('a.txt').id] }, 200)
+  for (const what of ['delete', 'cut', 'rename']) await file({ do: what, ids: [home.places.find(p => p.key === 'docs').id], name: 'x' }, 409) // Documents itself is never moved or deleted
+  assert.equal((await fetch(D + '/api/view?id=' + by('p.png').id)).headers.get('content-type'), 'image/png'); assert.equal((await fetch(D + '/api/view?id=' + by('a.txt').id)).status, 404, 'only pictures')
+  assert.equal((await desk('send', { ids: [by('a.txt').id] })).status, 200); const o = (await state()).out.find(o => o.name === 'a.txt'); assert.ok(o); await desk('unshare', { id: o.id }); assert.ok(fs.existsSync(path.join(docs, 'a.txt')), 'the real file stays'); assert.equal((await desk('send', { ids: [by('Deep').id] })).status, 409)
+  const b = await get('bin'); assert.equal(b.items[0].path, undefined); assert.equal((await desk('bin', { do: 'restore', ids: [b.items[0].id] })).status, 200); assert.equal((await desk('bin', { do: 'restore', ids: ['x'] })).status, 409); assert.equal((await desk('bin', { do: 'wipe' })).status, 409)
+  for (const u of ['places', 'dir?id=docs', 'find?id=docs&q=plan', 'bin', 'view?id=' + by('p.png').id]) assert.equal((await fetch(P + '/api/' + u)).status, 401, 'phones cannot: ' + u)
+  for (const u of ['send', 'bin', 'page']) assert.equal((await fetch(D + '/api/' + u, { method: 'POST', body: '{}' })).status, 403, 'other websites cannot: ' + u)
 })
 test('through a router: locked with the key from the code', async () => {
   const seal = await import('./seal.mjs'), Seal = new Function(fs.readFileSync(path.join(here, 'ui', 'seal.js'), 'utf8') + ';return Seal')()

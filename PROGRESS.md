@@ -107,6 +107,9 @@ Eta asol, namuna na.
 - [x] Installer, update ar uninstall (`node windows/setup.mjs`)
 - [x] Ekadhik monitor, 125% ar 150% scaling (nokol 150% diye dekha, asol setting bodle dekha baki)
 - [x] Prothombar kholar setup, Settings > About theke abar
+- [x] Theme-er nijer File manager: folder, drive, khuja, copy, paste, rename, phone-e pathano, Recycle Bin
+- [x] Theme-er nijer Settings, Photos, Notes, Calendar, Calculator
+- [ ] File manager-e asol delete, ferot ana (Restore) ar paste nije kore dekha
 - [ ] Installer, update, ar uninstall korle shob ager moto
 
 ### 3. File share
