@@ -528,7 +528,7 @@ async function desk(req, res, url) {
   if (p === '/api/goto') { const r = await disk.where(b, INBOX); if (!r) throw new Bad(404, 'There is no folder with that address.'); return json(res, r) }
   if (p === '/api/pin') { const f = await fileOf(b.v) || await disk.folderOf(b.v, INBOX); if (!f) throw new Bad(404, 'This is no longer there.'); await remember({ pins: [...pins().filter(x => x !== f), ...(b.on ? [f] : [])].slice(-40) }); return json(res, { ok: true }) }
   if (p === '/api/bin') { const e = await disk.binDo(b.do, b.ids); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
-  if (p === '/api/page') { S.page = { open: /^(apps|files|share|launch|look|hello|photos|notes|calendar|calc|settings)$/.test(b.open) ? b.open : '', show: !!b.show, n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
+  if (p === '/api/page') { S.page = { open: /^(apps|search|files|share|launch|look|hello|photos|notes|calendar|calc|settings)$/.test(b.open) ? b.open : '', show: !!b.show, n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
   if (p === '/api/send') { // files picked in the Files page, for the phone
     if (!S.on) throw new Bad(409, 'Start sharing first.')
     const l = Array.isArray(b.ids) ? await Promise.all(b.ids.slice(0, 200).map(async i => { const f = await fileOf(i), st = f && await fsp.stat(f).catch(() => null); return st?.isFile() && { f, st } })) : []

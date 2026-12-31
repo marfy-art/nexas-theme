@@ -1099,17 +1099,17 @@ $('#wins').addEventListener('click',e=>{if(!over)return;e.stopPropagation();cons
 document.body.insertAdjacentHTML('beforeend','<div id="dim"></div><div id="icons"></div>');
 
 /* ---------- app drawer and search ---------- */
-let hits=[],hi=0;
+let hits=[],hi=0,pcT,pcN=0;
 const drawer=()=>$('#drawer');
 function closeDrawer(){drawer()?.remove();rail()}
-function openDrawer(){if(drawer()){closeDrawer();return}if(over)overview(false);big=false;isle();for(const k of['share','launch','look'])win(k)?.remove();
-  const d=document.createElement('section');d.id='drawer';d.className='glass';d.setAttribute('aria-label','All apps');
+function openDrawer(find=false){const was=drawer()?.dataset.find;closeDrawer();if(was===String(find))return;if(over)overview(false);big=false;isle();for(const k of['share','launch','look'])win(k)?.remove();
+  const d=document.createElement('section');d.id='drawer';d.dataset.find=find;d.className='glass';d.setAttribute('aria-label',find?'Search':'All apps');
   d.innerHTML=`<div class="find">${gi('find')}<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files, settings, or type 12*4" aria-label="Search"></div><div id="dres"></div><footer><button class="ib" data-do="app" data-v="settings">${gi('gear')}Settings</button>${THEME?`<button class="ib" data-do="win" data-v="launch">${icon('launch',20)}One click open</button><button class="ib" data-do="win" data-v="look">${icon('look',20)}Colour, wallpaper, clock</button>`:`<button class="ib" data-do="overview">${gi('wins')}Open windows</button><span class="grow"></span><button class="ib" data-do="lock">${gi('lock')}Lock</button><button class="ib" data-do="power">${gi('power')}Power</button>`}</footer>`;
   document.body.append(d);search('');rail();$('#q').focus()}
 function search(q){
-  const box=$('#dres');q=q.trim();hi=0;hits=[];
+  const box=$('#dres'),only=drawer()?.dataset.find==='true';q=q.trim();hi=0;hits=[];clearTimeout(pcT);const turn=++pcN;
   if(!q){const f=THEME?[]:S.fs.filter(f=>f.t!=='folder'&&!binned(f)).slice(-4).reverse();
-    box.innerHTML=`<div class="apps">${opt(allApps(),id=>{const a=appOf(id);return`<button data-do="app" data-v="${esc(id)}" data-cm="app:${esc(id)}">${disc(a.k,31)}<span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`})}</div>${THEME?'':'<h3 style="margin:14px 8px 4px">Recent files</h3>'}<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">${opt(f,x=>`<button class="res" data-do="fopen" data-v="${x.id}">${disc(ftk(x),24)}<span class="grow cut">${esc(x.n)}</span></button>`)}</div>`;return}
+    box.innerHTML=`<div class="apps">${opt(only?allApps().slice(0,12):allApps(),id=>{const a=appOf(id);return`<button data-do="app" data-v="${esc(id)}" data-cm="app:${esc(id)}">${disc(a.k,31)}<span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`})}</div>${THEME?'':'<h3 style="margin:14px 8px 4px">Recent files</h3>'}<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">${opt(f,x=>`<button class="res" data-do="fopen" data-v="${x.id}">${disc(ftk(x),24)}<span class="grow cut">${esc(x.n)}</span></button>`)}</div>`;return}
   const nz=s=>s.toLowerCase().replace(/[-\s]/g,''),has=s=>s.toLowerCase().includes(q.toLowerCase())||nz(q)&&nz(s).includes(nz(q)),add=(k,n,s,run)=>hits.push({k,n,s,run});
   if(/[-+*/%×÷]/.test(q)&&/\d/.test(q))try{const v=calc(q);add('calc',String(v),q+' =',()=>{copyText(String(v));tell('clip','Copied',String(v),false)})}catch{}
   for(const id of allApps())if(has(appOf(id).n))add(appOf(id).k,appOf(id).n,'App',()=>openApp(id));
@@ -1120,7 +1120,9 @@ function search(q){
   if(!THEME)for(const f of S.fs)if(has(f.n)&&!binned(f))add(ftk(f),f.n,'File in '+dirName(f.in),()=>openFile(f.id));
   hits=hits.slice(0,8);if(THEME&&q.length>1)add('files',`Find files named "${q}"`,'In your own folders',async()=>{await ffGo('start');ff.q=q;win('files')._clr=true;ffFind();draw('files')});add('browser',`Search the web for "${q}"`,'Browser',()=>{go(q);openApp('browser');draw('browser')});
   if(LIVE&&q.length>2)for(const[n,u]of[['Claude','claude.ai/new?q='],['ChatGPT','chatgpt.com/?q=']])add('chat',`Ask ${n}: ${q}`,'Opens in your browser, with your own account',()=>{closeDrawer();api('launch',{site:u+encodeURIComponent(q)})});
-  hitsDraw()}
+  hitsDraw();if(THEME&&q.length>1)pcT=setTimeout(async()=>{const r=await jget('find?id=home&q='+encodeURIComponent(q));if(turn!==pcN||!$('#q')||!r.items?.length)return;const seen=new Set(realFiles.map(f=>f.n)),at=hits.findIndex(h=>/^(Find files named|Search the web)/.test(h.n)); // the user's own files, found a moment later: they go under what is there, so nothing jumps
+    const l=r.items.filter(f=>!(f.in==='Desktop'&&seen.has(f.name))).slice(0,6).map(f=>({k:f.folder?'files':fkey(f),n:f.name,s:'In '+f.in,run:()=>{closeDrawer();f.folder?ffGo(f.id):VIEWS.test(f.name)?look2([f],f.id):api('launch',{item:f.id})}}));
+    hits.splice(at<0?hits.length:at,0,...l);if(at>=0&&hi>=at)hi+=l.length;hitsDraw()},300)}
 const hitsDraw=()=>{$('#dres').innerHTML=`<div role="listbox" aria-label="Results">${hits.map((h,i)=>`<button class="res ${i===hi?'cur':''}" role="option" aria-selected="${i===hi}" data-do="hit" data-v="${i}">${disc(h.k,24)}<span class="grow"><b class="cut" style="display:block">${esc(h.n)}</b><span class="sm dim">${esc(h.s)}</span></span></button>`).join('')}</div>`};
 const ACTIONS=[['Lock','settings',()=>lock()],['Sleep','settings',()=>sys('sleep')],['Restart','settings',()=>DO.restart()],['Shut down','settings',()=>DO.shutdown()],['Screenshot','photos',()=>shot()],['Dark mode','look',()=>setMode('dark')],['Normal mode','look',()=>setMode('normal')],['Change wallpaper','look',()=>{tab='wall';open('look')}],['Change clock','look',()=>{tab='clock';open('look')}],['Send files to phone','share',()=>open('share')],['Open windows','apps',()=>overview(true)],['Arrange desktop: show or hide','look',()=>DO.arrange()]];
 const allApps=()=>THEME&&realApps?.length?[...OURS,...realApps.map(a=>'real:'+a.id)]:[...Object.keys(APPS),...S.ext.map(n=>'x:'+n)].sort((a,b)=>appOf(a).n.localeCompare(appOf(b).n));
@@ -1248,7 +1250,7 @@ document.addEventListener('pointerdown',e=>{if(e.target.id!=='cv'||!ink)return;c
 
 /* ---------- actions for all of the above ---------- */
 Object.assign(DO,{
- apps:openDrawer,overview(){overview(!over)},hit(v){const h=hits[v];closeDrawer();h?.run()},mi(v){const f=mi[v]?.[1];closeMenu();f?.()},
+ apps(){openDrawer()},overview(){overview(!over)},hit(v){const h=hits[v];closeDrawer();h?.run()},mi(v){const f=mi[v]?.[1];closeMenu();f?.()},
  app(v){const w=win(v),t=topWin();const fromIsle=big;closeDrawer();if(w&&fromIsle&&w===t)w.classList.add('min');else openApp(v);big=false;isle()},
  mini(v){win(v)?.classList.add('min');isle()},maxi(v){snap(win(v),'max')},
  note(v){const n=notes.splice(v,1)[0];big=false;isle();if(n.nid){pcDo('dismiss',n.nid);const a=realApps?.find(a=>a.id===n.aumid);if(a)api('launch',{id:a.id});return}if(['share','look','launch'].includes(n.k))open(n.k);else openApp(APPS[n.k]?n.k:'files')},nclear(){for(const n of notes)if(n.nid)pcDo('dismiss',n.nid);notes=[];isle();draw('settings')},
@@ -1537,11 +1539,11 @@ if(ways)ways.onmessage=({data:m})=>{if(m.to!==ME)return;if(m.t==='at')ghost(m);e
 let peekT;
 function mark(){const l=$$('.win'),max=l.some(w=>w._snap==='max'&&!w.classList.contains('min'));for(const w of l)w.classList.toggle('full',w._snap==='max');
   document.body.toggleAttribute('data-max',max);if(max&&(big||ask||launching))document.body.dataset.peek='';else if(!shade.top)delete document.body.dataset.peek;
-  if(THEME&&tint)document.title='NEXUS desktop '+tint+(S.dnd?' quiet':'')+(max?' full':'')+(Date.now()-wants.at<1500?' front':'')+' |'+[...l.map(w=>w.dataset.id+(w.classList.contains('min')?'-':'')),...(drawer()?['apps']:[]),...(shade.el?['ghost']:[])].filter(x=>/^[a-z]+-?$/.test(x)).join(',')+'|'}
+  if(THEME&&tint)document.title='NEXUS desktop '+tint+(S.dnd?' quiet':'')+(max?' full':'')+(Date.now()-wants.at<1500?' front':'')+' |'+[...l.map(w=>w.dataset.id+(w.classList.contains('min')?'-':'')),...(drawer()?[drawer().dataset.find==='true'?'search':'apps']:[]),...(shade.el?['ghost']:[])].filter(x=>/^[a-z]+-?$/.test(x)).join(',')+'|'}
 addEventListener('pointermove',e=>{if(!document.body.hasAttribute('data-max')||wd)return;const y=e.clientY,mid=Math.abs(e.clientX-innerWidth/2)<220;if(y<3&&mid){peekT??=setTimeout(()=>{shade.top=true;document.body.dataset.peek=''},220)}else{clearTimeout(peekT);peekT=null;if(shade.top&&(y>120||Math.abs(e.clientX-innerWidth/2)>420)){shade.top=false;mark()}}}); // the island waits above a full window
 {const was=isle;isle=()=>{was();mark()};const r=rail;rail=()=>{r();mark()}}
 // A button of the NEXUS taskbar. Pressed again it puts the window away, but not when the desktop had to be brought to the front for it.
-function fromBar(id,show){if(id==='apps'){if(!(show&&drawer()))openDrawer();return}const w=win(id);if(TITLE[id]){w&&!show?shut(id):open(id);return}
+function fromBar(id,show){if(id==='apps'||id==='search'){const f=id==='search';if(!(show&&drawer()?.dataset.find===String(f)))openDrawer(f);return}const w=win(id);if(TITLE[id]){w&&!show?shut(id):open(id);return}
   if(!OURS.includes(id))return;if(w&&!show&&w===topWin())w.classList.add('min');else openApp(id);isle()}
 
 let last='',cT;

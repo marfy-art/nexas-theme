@@ -63,6 +63,16 @@ class Theme : Form {
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } } // not in Alt+Tab
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); var desk = FindWindow("Progman", null); if (desk != IntPtr.Zero) SetLong(Handle, -8, desk); } // owned by the desktop: always just above it, also after Win+D
+  // The page is a guest in this window, and Windows tells only the outer window that it was picked. Without this the keys never reach the page: nothing could be typed.
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr h);
+  public void Type() { if (page == IntPtr.Zero || closing) return; Activate(); Keys(); }
+  void Keys() { if (page == IntPtr.Zero || closing || !IsWindow(page)) return; Tell(true); SetFocus(page); }
+  // Edge only believes that it was picked, or left, while its window is not marked as a guest (WS_CHILD). So the mark is off for that one message.
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int m, IntPtr w, IntPtr l, int f, int ms, out IntPtr r);
+  void Tell(bool yes) { IntPtr r; long s = GetLong(page, -16).ToInt64(); SetLong(page, -16, (IntPtr)(s & ~0x40000000L)); try { SendMessageTimeout(page, 6, (IntPtr)(yes ? 1 : 0), IntPtr.Zero, 2, 300, out r); } finally { SetLong(page, -16, (IntPtr)(GetLong(page, -16).ToInt64() | 0x40000000L)); } }
+  protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (IsHandleCreated) BeginInvoke((Action)Keys); }
+  protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); if (IsHandleCreated) BeginInvoke((Action)Keys); }
+  protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (page != IntPtr.Zero && !closing && IsWindow(page)) Tell(false); }
   protected override void WndProc(ref Message m) {
     if (m.Msg == 0x46) { var p = (POS)Marshal.PtrToStructure(m.LParam, typeof(POS)); if (Up) { if (!lifting) p.flags |= NOZORDER; } else { p.after = (IntPtr)BOTTOM; p.flags &= ~NOZORDER; } if (!closing) p.flags &= ~HIDEWINDOW; Marshal.StructureToPtr(p, m.LParam, false); } // a click never lifts it over other windows
     base.WndProc(ref m);

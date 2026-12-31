@@ -35,8 +35,8 @@ class Dock : Form {
   class Item { public string key, name, exe, link; public IntPtr win; public Bitmap icon; }
   static List<Item> pins, items = new List<Item>(); static string sign = ""; static readonly Dictionary<IntPtr, Item> known = new Dictionary<IntPtr, Item>();
   static readonly List<Dock> all = new List<Dock>(); static Timer read; public static Color Tint = Color.FromArgb(70, 84, 96); public static new ContextMenuStrip Menu; public static Func<Color> Ask; public static Func<string, string, bool> Page; public static Func<string, Theme> Of;
-  // The pages of NEXUS: their sign in Windows' own icon font, and their name. The first three are always there, the others while they are open (Start has buttons for them).
-  static readonly string[][] Pages = { new[] { "apps", "", "Start" }, new[] { "files", "\uED41", "Files" }, new[] { "share", "\uE724", "Share with phone" }, new[] { "launch", "\uE945", "One click open" }, new[] { "look", "\uE790", "Colour, wallpaper, clock" }, new[] { "settings", "\uE713", "Settings" }, new[] { "photos", "\uE8B9", "Photos" }, new[] { "notes", "\uE70B", "Notes" }, new[] { "calendar", "\uE787", "Calendar" }, new[] { "calc", "\uE8EF", "Calculator" }, new[] { "hello", "\uE76E", "Welcome" } };
+  // The pages of NEXUS: their sign in Windows' own icon font, and their name. The first four are always there, the others while they are open (Start has buttons for them).
+  static readonly string[][] Pages = { new[] { "apps", "", "Start" }, new[] { "search", "\uE721", "Search" }, new[] { "files", "\uED41", "Files" }, new[] { "share", "\uE724", "Share with phone" }, new[] { "launch", "\uE945", "One click open" }, new[] { "look", "\uE790", "Colour, wallpaper, clock" }, new[] { "settings", "\uE713", "Settings" }, new[] { "photos", "\uE8B9", "Photos" }, new[] { "notes", "\uE70B", "Notes" }, new[] { "calendar", "\uE787", "Calendar" }, new[] { "calc", "\uE8EF", "Calculator" }, new[] { "hello", "\uE76E", "Welcome" } };
   public static void Start() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
 
   public static void Open(IEnumerable<Screen> screens) {
@@ -75,8 +75,8 @@ class Dock : Form {
   int Cell { get { return (int)(39 * z); } } int Pad { get { return (int)(6 * z); } }
   string[] open = new string[0]; List<string[]> mine = Pages.Take(Fixed).ToList(); // the pages on this screen
   int Fits { get { return Math.Max(1, (Area.Height - Pad * 8) / Cell - mine.Count - 1); } } 
-  // Kept short: open apps first, then pinned ones up to five in all, in their usual order. The last button shows the rest until the mouse leaves.
-  const int Fixed = 3, Few = 5; bool wide; int gone;
+  // Kept short: open apps first, then pinned ones up to four in all, in their usual order. The last button shows the rest until the mouse leaves.
+  const int Fixed = 4, Few = 4; bool wide; int gone;
   List<Item> Pick() { if (items.Count <= Few + 1 || wide) return items.Take(Fits).ToList(); var f = GetForegroundWindow(); var keep = new HashSet<Item>(items.OrderBy(i => i.win == IntPtr.Zero ? 2 : i.win == f ? 0 : 1).Take(Few)); return items.Where(keep.Contains).ToList(); }
   List<Item> show = new List<Item>(); bool More { get { return show.Count < items.Count && !wide; } } int Count { get { return mine.Count + show.Count + (More ? 1 : 0); } }
   Item It(int i) { return i >= mine.Count && i < mine.Count + show.Count ? show[i - mine.Count] : null; }

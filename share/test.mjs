@@ -269,7 +269,7 @@ test('Bluetooth list and taskbar buttons: only known things, only from the lapto
   assert.equal(await say({ v: 'on', id: 'USB#1' }), 400); assert.equal(await say({ v: 'format', id: 'Bluetooth#1' }), 400); assert.equal(await say({ v: 'pair', id: 'Bluetooth\n1' }), 400); assert.equal(await say({ v: 'pair' }), 400)
   assert.notEqual((await fetch(P + '/api/blue')).status, 200, 'phones cannot see it')
   const page = async open => { await fetch(D + '/api/page', { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify({ open, n: 2, show: true }) }); return (await state()).page }
-  let p = await page('share'); assert.equal(p.open, 'share'); assert.equal(p.n, '2'); assert.equal(p.show, true); p = await page('javascript:x'); assert.equal(p.open, '')
+  let p = await page('share'); assert.equal(p.open, 'share'); assert.equal(p.n, '2'); assert.equal(p.show, true); p = await page('search'); assert.equal(p.open, 'search'); p = await page('javascript:x'); assert.equal(p.open, '')
 })
 test('through a router: locked with the key from the code', async () => {
   const seal = await import('./seal.mjs'), Seal = new Function(fs.readFileSync(path.join(here, 'ui', 'seal.js'), 'utf8') + ';return Seal')()

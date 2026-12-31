@@ -62,7 +62,7 @@ static class Nexus {
     if (on) return;
     if (Theme.Edge() == null) { Window(); return; } // the theme is drawn by Edge
     on = true; shown = DateTime.Now; screens = Screens(); var l = Wins.Screens(); Next(l, 0);
-    Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Of = d => themes.Find(t => t.Device == d); Dock.Page = (d, id) => { int i = themes.FindIndex(t => t.Device == d); if (i < 0 || !themes[i].Ready) return false; bool show = Isle.Front(d); ThreadPool.QueueUserWorkItem(_ => Post("page", 4000, "{\"open\":\"" + id + "\",\"show\":" + (show ? "true" : "false") + ",\"n\":" + (i + 1) + "}")); return true; }; Dock.Open(l); }
+    Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Of = d => themes.Find(t => t.Device == d); Dock.Page = (d, id) => { int i = themes.FindIndex(t => t.Device == d); if (i < 0 || !themes[i].Ready) return false; bool show = Isle.Front(d); themes[i].Type(); ThreadPool.QueueUserWorkItem(_ => Post("page", 4000, "{\"open\":\"" + id + "\",\"show\":" + (show ? "true" : "false") + ",\"n\":" + (i + 1) + "}")); return true; }; Dock.Open(l); }
     Isle.Open(l, d => themes.Find(t => t.Device == d));
   }
   // One screen after the other: the first one starts Edge, the others are more windows of it
