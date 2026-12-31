@@ -104,7 +104,7 @@ Eta asol, namuna na.
 - [x] NEXUS-er nijer taskbar, majhkhane: pin kora ar khola app. Windows-er taskbar puro lukano; off, crash ba current gele ferot ashe
 - [x] Shob screen-e ekshathe theme ar taskbar
 - [x] Desktop-er chobi, video, PSD-r preview
-- [x] Island-e shudhu Controls; gaan ar Wi-Fi list sekhanei
+- [x] Island-e gaan ashe na; gaan ar Wi-Fi list Controls-er bhitore
 - [x] Nijer chobi ba video wallpaper reload-er poreo thake
 - [x] Search theke Claude ba ChatGPT-ke proshno (nijer account, API key lage na)
 - [x] Onno app-er notification island-e, ekta dekhay, baki gulo "See more"-e
@@ -117,7 +117,7 @@ Eta asol, namuna na.
 - [x] Theme-er nijer File manager: folder, drive, khuja, copy, paste, rename, phone-e pathano, Recycle Bin
 - [x] File manager: tab, pashe C/D/E ar tader folder, address lekha, drag kore move, ZIP, undo, pin, recent, details, 6 rokom view
 - [x] File manager puro screen niye khole; window tene laptop theke monitor-e neya jay
-- [x] Ekta-i taskbar: side bar-er Files, Share, One click open ar Look ekhon niche
+- [x] Ekta-i taskbar: side bar-er Files, Share, One click open ar Look ekhon taskbar-e, bam pashe
 - [x] Bluetooth list island-e: connect, disconnect, battery, notun device pair, remove
 - [ ] Asol device diye Bluetooth connect, pair ar remove dekha
 - [ ] Asol mouse diye window ek screen theke onno screen-e tana

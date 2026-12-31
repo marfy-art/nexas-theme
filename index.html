@@ -342,7 +342,7 @@ input[type=time]{height:40px;border:0;border-radius:99px;background:var(--pane2)
 .fi{display:grid;justify-items:center;gap:7px;padding:12px 6px 10px;border-radius:20px;font-size:13px;text-align:center;line-height:1.25}.fi:hover{background:var(--pane2)}.fi.sel{background:var(--pane3)}.fi .nmx{max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .th{width:54px;height:42px;border-radius:12px;background-size:cover;background-position:center;border:2px solid var(--pill)}
 .fi input{height:30px!important;padding:0 8px!important;font-size:13px!important;text-align:center;border-radius:10px!important;background:var(--pill)!important;color:var(--pillink)}
-#icons{position:fixed;left:96px;bottom:44px;display:flex;gap:4px;max-width:calc(var(--vw,100vw) - 520px);flex-wrap:wrap-reverse;align-items:flex-end;color:var(--clock,var(--ink));transition:opacity .25s}.bar #icons{left:24px}#icons .fi{width:92px}[data-panel] #icons{opacity:0;visibility:hidden}
+#icons{position:fixed;left:96px;bottom:44px;display:flex;gap:4px;max-width:calc(var(--vw,100vw) - 520px);flex-wrap:wrap-reverse;align-items:flex-end;color:var(--clock,var(--ink));transition:opacity .25s}#icons .fi{width:92px}[data-panel] #icons{opacity:0;visibility:hidden}
 .boxy{background:var(--pane2);border-radius:22px;padding:16px 18px}.lst{display:grid;gap:7px;align-content:start}
 .ro{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 15px;border-radius:18px;background:var(--pane2)}button.ro:hover,.ro.on{background:var(--pane3)}
 .tw{width:46px;height:27px;border-radius:99px;background:var(--hair);position:relative;flex:none;transition:background .2s}.tw::after{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .35s var(--spring)}[aria-checked=true]>.tw,[aria-checked=true].tw{background:var(--pop)}[aria-checked=true]>.tw::after{transform:translateX(19px)}[data-mode=dark] [aria-checked=true]>.tw{background:var(--pop)}[data-mode=dark] [aria-checked=true]>.tw::after{background:#15191c}
@@ -673,7 +673,6 @@ function miniHTML(){
   if(launching)return[264,`${f}<b class="cut grow">Opening ${esc(launching.name)}</b><span class="num">${launching.i} of ${launching.n}</span>`,launching.i/launching.n*100];
   if(osd)return[230,`<span style="padding-left:6px;display:grid">${gi(osd.k==='bri'?'sun':osd.v?'vol':'mute')}</span><b class="grow">${osd.k==='bri'?'Brightness':'Volume'}</b><b class="num">${osd.v}%</b>`,osd.v];
   if(j)return[306,`${f}<b class="cut grow">${esc(j.name)}</b><span class="num">${j.st==='pause'?'Paused':speed.toFixed(0)+' MB/s'}</span><b class="num">${pct(j)}%</b>`,pct(j)];
-  if(song.on&&!isOff('i:song'))return[(focus.on?330:300)-less+(focus.on&&!T?62:0),`${art(song.i,27)}<b class="cut grow">${SONGS[song.i][0]}</b><span class="bars on"><i></i><i></i><i></i><i></i></span>${focus.on?`<b class="num">${mm(focus.left)}</b>`:T}${b}`,0];
   if(focus.on)return[230-less+(T?0:62),`${f}<b class="grow">Focus</b><b class="num">${mm(focus.left)}</b>${b}`,100-focus.left/15];
   return[Math.max(64,182-less),`${f}<b class="num grow">${isOff('i:time')?'':hm()}</b>${b}`,0];
 }
@@ -750,7 +749,7 @@ function open(id){
   closeDrawer();if(over)overview(false);
   for(const k of['share','launch','look'])if(k!==id)win(k)?.remove();
   if(id==='share'&&THEME&&N&&!N.on)api('start'); // sharing, and with it the laptop's own Wi-Fi, only runs when it is wanted
-  let w=win(id);if(!w){w=mk(id,TITLE[id]);draw(id);const l=innerWidth>700&&!BAR?60:0;place(w,l+(iw()-l-w.offsetWidth)/2,Math.max(68,(ih()-w.offsetHeight)/2))}
+  let w=win(id);if(!w){w=mk(id,TITLE[id]);draw(id);const l=innerWidth>700?60:0;place(w,l+(iw()-l-w.offsetWidth)/2,Math.max(68,(ih()-w.offsetHeight)/2))}
   front(w);big=false;rail();isle();
 }
 let wd=null;
@@ -791,7 +790,7 @@ const DRAW={
  hello:()=>{const m=real(),last=hs===2;return`<div class="stack"><div class="hsteps" role="img" aria-label="Step ${hs+1} of 3">${[0,1,2].map(i=>`<i class="${i===hs?'on':''}"></i>`).join('')}</div>${[
   ()=>`<div class="row"><h3 class="grow">Pick a look</h3>${seg()}</div><div class="wp four">${WALL[m].map(w=>`<button data-do="wall" data-v="${w.id}" aria-pressed="${!(own&&own.use[m])&&S.wall[m]===w.id}" style='background-image:${w.bg||bgURL(w.id,m,320,200)}'><span class="nm">${w.name}</span></button>`).join('')}<button class="up" data-do="upload" aria-pressed="${!!(own&&own.use[m])}">${own&&own.use[m]?'Change upload':'Your own'}</button></div><p class="dim sm">Your own can be a picture or a video. The colours follow it by themselves.</p>`,
   ()=>`<h3>Clock and desktop</h3><div class="wp clk">${Object.entries(FACES).map(([k,n])=>`<button data-do="clock" data-v="${k}" aria-pressed="${S.clock===k}"><span class="fc ${k==='dial'?'dialbg':''}">${face(k,new Date())}</span><span class="nm">${n}</span></button>`).join('')}</div><button class="ro" role="switch" aria-checked="${!!S.icons}" data-do="hicons"><span class="grow"><b>Show my desktop files</b><br><span class="sm dim">Hiding them deletes nothing</span></span><i class="tw"></i></button>`,
-  ()=>`<h3>Good to know</h3><ul class="tips"><li><b>Island</b><br><span class="sm dim">Click it for sound, Wi-Fi, Bluetooth and music. Over a window, touch the middle of the top edge.</span></li><li><b>Taskbar</b><br><span class="sm dim">Touch the bottom edge to bring it back over a window. Right-click it to start NEXUS with Windows or switch the theme off.</span></li><li><b>Ask AI</b><br><span class="sm dim">Press Ctrl+Alt+A anywhere.</span></li><li><b>Phone</b><br><span class="sm dim">Open Share and scan one code to send files both ways.</span></li></ul>`][hs]()}<div class="row hnav">${hs?'<button class="btn" data-do="hstep" data-v="-1">Back</button>':''}<span class="grow"></span>${last?'<button class="btn" data-do="hshare">Connect my phone</button>':''}<button class="btn main" data-do="${last?'hdone':'hstep'}" data-v="1">${last?'Done':'Next'}</button></div></div>`},
+  ()=>`<h3>Good to know</h3><ul class="tips"><li><b>Island</b><br><span class="sm dim">Click it for Controls: sound, Wi-Fi, Bluetooth and the song that plays. Over a window, touch the middle of the top edge.</span></li><li><b>Taskbar</b><br><span class="sm dim">Touch the left edge to bring it back over a window. Right-click it to start NEXUS with Windows or switch the theme off.</span></li><li><b>Ask AI</b><br><span class="sm dim">Press Ctrl+Alt+A anywhere.</span></li><li><b>Phone</b><br><span class="sm dim">Open Share and scan one code to send files both ways.</span></li></ul>`][hs]()}<div class="row hnav">${hs?'<button class="btn" data-do="hstep" data-v="-1">Back</button>':''}<span class="grow"></span>${last?'<button class="btn" data-do="hshare">Connect my phone</button>':''}<button class="btn main" data-do="${last?'hdone':'hstep'}" data-v="1">${last?'Done':'Next'}</button></div></div>`},
  launch:()=>{loadReal();const s=S.sets[S.cur],ex=s.apps.filter(a=>a.startsWith('site:')||a.startsWith('real:'));return`<div class="stack"><div class="row" style="flex-wrap:wrap"><div class="seg">${S.sets.map((x,i)=>`<button data-do="set" data-v="${i}" aria-pressed="${i===S.cur}">${esc(x.name)}</button>`).join('')}</div><button class="btn" data-do="newset" ${S.sets.length>3?'disabled':''}>New set</button><span class="grow"></span>${S.sets.length>1?'<button class="lnk" data-do="delset">Delete this set</button>':''}</div>
    <label class="row"><span style="white-space:nowrap">Set name</span><input id="sname" type="text" maxlength="18" value="${esc(s.name)}"></label>
    <div class="pick">${[...allApps(),...ex].map(id=>{const a=appOf(id);return`<button data-do="pick" data-v="${esc(id)}" aria-pressed="${s.apps.includes(id)}">${disc(a.k,33)}<span class="cut" style="max-width:100%">${esc(a.n)}</span></button>`}).join('')}</div>
@@ -919,7 +918,7 @@ let held=new Set(),tray=null,trayT,past=[],mv=null,skip=false;
 S.pos??={};S.pos2??={};S.hid??=[];
 const roomy=()=>innerWidth>700,PL=()=>roomy()?S.pos:S.pos2,elOf=k=>k.startsWith('f:')?$(`#icons [data-v="${k.slice(2)}"]`):$('#'+k);
 const nameOf=k=>k.startsWith('f:')?fget(k.slice(2))?.n||'File':CARD[k][0];
-const PART={'i:song':['Song','music'],'i:time':['Time','calendar'],'i:wifi':['Wi-Fi','browser'],'i:bat':['Battery','settings'],'r:apps':['Apps','apps'],'r:files':['Files','files'],'r:share':['Share','share'],'r:launch':['One click','launch'],'r:look':['Colours','look']}; // small things inside the island and the side bar
+const PART={'i:song':['Song in Controls','music'],'i:time':['Time','calendar'],'i:wifi':['Wi-Fi','browser'],'i:bat':['Battery','settings'],'r:apps':['Apps','apps'],'r:files':['Files','files'],'r:share':['Share','share'],'r:launch':['One click','launch'],'r:look':['Colours','look']}; // small things inside the island and the side bar
 const isOff=k=>THEME&&k==='i:song'&&!song.real?true:k==='icons'?!S.icons:S.hid.includes(k);
 const seenKeys=()=>[...Object.keys(CARD).filter(k=>k!=='icons'),...$$('#icons .fi').map(e=>'f:'+e.dataset.v)].filter(k=>{const e=elOf(k);return e&&!e.classList.contains('off')&&e.getClientRects().length});
 const box=k=>{if(k==='isle'){const s=elOf(k).style;return{x:parseFloat(s.left),y:parseFloat(s.top),w:parseFloat(s.width),h:parseFloat(s.height)}}const r=elOf(k).getBoundingClientRect(),z=S.size;return{x:r.left/z,y:r.top/z,w:r.width/z,h:r.height/z}};
@@ -938,7 +937,7 @@ function pin(){const b=seenKeys().filter(k=>k!=='isle'&&!PL()[k]).map(k=>[k,box(
 function newcomers(){ // things that appear after the layout was fixed get a free spot
   if(!Object.keys(PL()).length)return;let any=false;
   for(const k of seenKeys())if(k!=='isle'&&!PL()[k]){const b=box(k),o=seenKeys().filter(x=>x!==k&&(PL()[x]||x==='isle')).map(box),free=(x,y)=>x>=0&&y>=0&&x+b.w<=iw()&&y+b.h<=ih()&&!o.some(r=>hit({...b,x,y},r,6));let at=[b.x,b.y];
-    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=roomy()&&!BAR?96:16;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
+    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=roomy()?96:16;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
     setBox(k,...at,b);any=true}
   if(any){save();arrange()}}
 const note1=()=>{past.push(JSON.stringify([S.pos,S.hid,S.isle,S.icons,S.pos2]));if(past.length>40)past.shift()};
@@ -1060,7 +1059,7 @@ const art=(i,s)=>`<svg class="art" width="${s}" height="${s}" viewBox="0 0 40 40
 
 /* ---------- windows: size, snap, minimise, overview ---------- */
 const SZ={files:[760,470],browser:[840,540],mail:[780,480],chat:[640,460],notes:[620,430],photos:[720,480],video:[660,460],calendar:[720,470],calc:[310,440],design:[720,500],code:[700,460],settings:[800,540],tasks:[620,440],clip:[430,420],music:[440,476]};
-const area=()=>{const wide=innerWidth>700,top=!S.isle||S.isle.y<60?64:14;return{x:wide?BAR?14:92:10,y:top,w:iw()-(wide?BAR?28:106:20),h:ih()-top-(wide?THEME?78:14:84)}};
+const area=()=>{const wide=innerWidth>700,top=!S.isle||S.isle.y<60?64:14;return{x:wide?92:10,y:top,w:iw()-(wide?106:20),h:ih()-top-(wide?THEME&&!BAR?78:14:84)}};
 const rect=(w,r)=>Object.assign(w.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
 const half=(k,a=area())=>k==='l'?{...a,w:a.w/2-5}:k==='r'?{...a,x:a.x+a.w/2+5,w:a.w/2-5}:{x:0,y:0,w:iw(),h:ih()};
 function snap(w,k){if(!w||!w.classList.contains('app'))return;w.classList.add('anim');setTimeout(()=>w.classList.remove('anim'),420);
