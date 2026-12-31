@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const FAKE = process.env.NEXUS_APPS === 'fake', EXE = process.env.NEXUS_HELPER || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'windows', 'NEXUS-helper.exe')
-const NUM = /^\d{1,19}$/, OK = { vol: NUM, bri: NUM, seek: NUM, show: NUM, close: NUM, wifi: /^[01]$/, bt: /^[01]$/, play: /^$/, next: /^$/, prev: /^$/, dismiss: NUM, lock: /^$/ }
+const NUM = /^\d{1,19}$/, OK = { vol: NUM, bri: NUM, seek: NUM, show: NUM, close: NUM, wifi: /^[01]$/, bt: /^[01]$/, play: /^$/, next: /^$/, prev: /^$/, dismiss: NUM, lock: /^$/, power: /^(sleep|out|restart|off)$/ }
 export const done = [] // for the tests
 const asks = new Map(); let nr = 0
 let run = null, state = {}, asked = 0, failed = 0

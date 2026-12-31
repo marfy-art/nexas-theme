@@ -52,7 +52,7 @@ class Theme : Form {
   // The title says it all: "NEXUS desktop #46545f quiet full front go |files,share,settings-|". A minus: that window is minimised.
   string Title { get { var t = new StringBuilder(300); if (page != IntPtr.Zero) GetWindowText(page, t, 300); return t.ToString(); } }
   bool Says(string s) { var t = Title; int i = t.IndexOf('|'); return (i < 0 ? t : t.Substring(0, i)).Contains(s); }
-  public bool Quiet { get { return Says(" quiet"); } } public bool Full { get { return Says(" full"); } } public bool Wants { get { return Says(" front"); } } public bool Launching { get { return Says(" go"); } }
+  public bool Quiet { get { return Says(" quiet"); } } public bool Full { get { return Says(" full"); } } public bool Wants { get { return Says(" front"); } } public bool Tray { get { return Says(" tray"); } } public bool Launching { get { return Says(" go"); } }
   public string[] Open { get { var p = Title.Split('|'); return p.Length > 1 && p[1] != "" ? p[1].Split(',') : new string[0]; } }
   public bool Ready { get { return page != IntPtr.Zero; } }
   // The page puts its colour in its title: "NEXUS desktop #46545f"
@@ -61,7 +61,7 @@ class Theme : Form {
     device = on.DeviceName;
     Text = "NEXUS theme"; name = Path.GetFileNameWithoutExtension(edgePath); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; BackColor = Color.FromArgb(38, 48, 56); AutoScaleMode = AutoScaleMode.None; Bounds = Area();
     // Its own profile: the theme never mixes with, or hangs, the user's own Edge windows
-    edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
+    edge = Process.Start(new ProcessStartInfo(edgePath, "--app=" + url + " --user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-background-networking --disable-component-update --disable-breakpad --renderer-process-limit=1 --disk-cache-size=16000000 --disable-features=msEdgeSidebarV2,Translate,CalculateNativeWinOcclusion,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter --window-position=-32000,-32000 --window-size=" + Width + "," + Height) { UseShellExecute = false });
     EndWithUs(edge); look.Tick += (s, e) => Tick(); look.Start();
   }
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; return p; } } // not in Alt+Tab

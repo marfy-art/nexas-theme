@@ -37,7 +37,7 @@ class Dock : Form {
   static readonly List<Dock> all = new List<Dock>(); static Timer read; public static Color Tint = Color.FromArgb(70, 84, 96); public static new ContextMenuStrip Menu; public static Func<Color> Ask; public static Func<string, string, bool> Page; public static Func<string, Theme> Of;
   // The pages of NEXUS: their sign in Windows' own icon font, and their name. The first four are always there, the others while they are open (Start has buttons for them).
   static readonly string[][] Pages = { new[] { "apps", "", "Start" }, new[] { "search", "\uE721", "Search" }, new[] { "files", "\uED41", "Files" }, new[] { "share", "\uE724", "Share with phone" }, new[] { "launch", "\uE945", "One click open" }, new[] { "look", "\uE790", "Colour, wallpaper, clock" }, new[] { "settings", "\uE713", "Settings" }, new[] { "photos", "\uE8B9", "Photos" }, new[] { "notes", "\uE70B", "Notes" }, new[] { "calendar", "\uE787", "Calendar" }, new[] { "calc", "\uE8EF", "Calculator" }, new[] { "hello", "\uE76E", "Welcome" } };
-  public static void Start() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
+  public static void Start() { keybd_event(0x5B, 0, 0, WinKey.Mine); keybd_event(0x5B, 0, 2, WinKey.Mine); }
 
   public static void Open(IEnumerable<Screen> screens) {
     if (all.Count > 0) return; pins = Pins(); Read(); foreach (var s in screens) { var d = new Dock(s); all.Add(d); d.Show(); }
@@ -45,7 +45,15 @@ class Dock : Form {
   }
   public static void CloseAll() { if (read != null) read.Dispose(); read = null; foreach (var d in all) { d.move.Dispose(); d.tip.Dispose(); d.Dispose(); } all.Clear(); sign = ""; }
 
-  static List<Item> Pins() {
+  // What the user put on the NEXUS taskbar, or took off it. What is pinned in Windows itself stays as it is.
+  static string[] Own(string k) { using (var r = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\NEXUS")) return r == null ? new string[0] : r.GetValue(k) as string[] ?? new string[0]; }
+  static void Own(string k, string v, bool add) { using (var r = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\NEXUS")) r.SetValue(k, Own(k).Where(x => !string.Equals(x, v, StringComparison.OrdinalIgnoreCase)).Concat(add ? new[] { v } : new string[0]).ToArray(), Microsoft.Win32.RegistryValueKind.MultiString); }
+  static Item PinOf(Item i) { return pins.Find(p => p == i || (i.exe != "" && string.Equals(p.exe, i.exe, StringComparison.OrdinalIgnoreCase))); }
+  static bool CanPin(Item i) { return System.IO.File.Exists(i.exe) && i.exe.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) < 0 && !i.exe.EndsWith(@"\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) && !i.exe.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase); }
+  static void Pin(Item i, bool on) { var p = PinOf(i); if (on) { Own("PinOff", i.exe, false); Own("PinOn", i.exe, true); } else if (p != null) { Own("PinOn", p.exe, false); Own("PinOff", p.exe, true); } pins = Pins(); sign = ""; Read(); foreach (var d in all) d.Draw(); }
+  static void PinItem(ContextMenuStrip m, Item i) { bool on = PinOf(i) != null; if (on || CanPin(i)) m.Items.Add(on ? "Remove from the taskbar" : "Keep on the taskbar", null, (s, a) => Pin(i, !on)); }
+  static List<Item> Pins() { var l = Windows(); var off = Own("PinOff"); l.RemoveAll(i => off.Contains(i.exe, StringComparer.OrdinalIgnoreCase)); foreach (var x in Own("PinOn")) if (System.IO.File.Exists(x) && !l.Exists(i => string.Equals(i.exe, x, StringComparison.OrdinalIgnoreCase))) { string n = FileVersionInfo.GetVersionInfo(x).FileDescription; l.Add(new Item { key = x, name = string.IsNullOrWhiteSpace(n) ? Path.GetFileNameWithoutExtension(x) : n.Trim(), exe = x, link = x, icon = File(x) }); } return l; }
+  static List<Item> Windows() {
     var l = new List<Item>(); string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"); if (!Directory.Exists(dir)) return l;
     dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
     foreach (var f in Directory.GetFiles(dir, "*.lnk")) try { string t = sh.CreateShortcut(f).TargetPath, n = Path.GetFileNameWithoutExtension(f); if (t == "" && n == "File Explorer") t = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"); if (t.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase)) continue; /* Files is there already */ l.Add(new Item { key = f, name = n, exe = t, link = f, icon = File(t) ?? File(f) }); } catch (Exception e) { if (e is OutOfMemoryException) throw; }
@@ -136,10 +144,10 @@ class Dock : Form {
   protected override void OnMouseUp(MouseEventArgs e) {
     int i = At(e.Y); tip.Hide(this); var it = It(i); string own = i >= 0 && i < mine.Count ? mine[i][0] : null;
     if (e.Button == MouseButtons.Right) {
-      if (it != null && it.win == IntPtr.Zero && it.link != null) { var o = new ContextMenuStrip(); o.Items.Add("Open", null, (s, a) => { try { Isle.Expect(device); Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { } }); o.Show(Cursor.Position); return; }
+      if (it != null && it.win == IntPtr.Zero && it.link != null) { var o = new ContextMenuStrip(); o.Items.Add("Open", null, (s, a) => { try { Isle.Expect(device); Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { } }); PinItem(o, it); o.Show(Cursor.Position); return; }
       if (own == "files") { var o = new ContextMenuStrip(); o.Items.Add("Open the Windows File Explorer", null, (s, a) => { Isle.Expect(device); Process.Start("explorer.exe"); }); o.Show(Cursor.Position); return; }
       if (it == null || it.win == IntPtr.Zero) { Menu.Show(Cursor.Position); return; }
-      var m = new ContextMenuStrip(); m.Items.Add("Close window", null, (s, a) => Wins.Close(it.win)); m.Items.Add("Minimise", null, (s, a) => Wins.Min(it.win)); m.Show(Cursor.Position); return;
+      var m = new ContextMenuStrip(); if (it.exe != "" && CanPin(it)) m.Items.Add("New window", null, (s, a) => { try { Isle.Expect(device); Process.Start(it.exe); } catch (System.ComponentModel.Win32Exception) { } }); m.Items.Add("Minimise", null, (s, a) => Wins.Min(it.win)); PinItem(m, it); m.Items.Add("Close window", null, (s, a) => Wins.Close(it.win)); m.Show(Cursor.Position); return;
     }
     if (e.Button != MouseButtons.Left) return;
     if (own != null) { if (Page == null || !Page(device, own)) { if (own == "apps") Start(); else if (own == "files") { Isle.Expect(device); Process.Start("explorer.exe"); } } return; } // the page is not there yet

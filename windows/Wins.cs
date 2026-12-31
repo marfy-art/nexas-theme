@@ -37,5 +37,8 @@ static class Wins {
   // Over all other windows, also when Windows would rather only let its button blink
   public static void Over(IntPtr h) { if ((GetWindowLong(h, -20) & 8) == 0) { SetWindowPos(h, (IntPtr)(-1), 0, 0, 0, 0, 0x4013); SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x4013); } Show(h); }
   public static void Min(IntPtr h) { ShowWindowAsync(h, 6); }
+  static List<IntPtr> put = new List<IntPtr>();
+  // Puts all windows away. Again: brings the same ones back
+  public static void Desktop() { var l = All().Where(h => !IsIconic(h)).ToList(); if (l.Count > 0) { put = l; foreach (var h in l) Min(h); } else { foreach (var h in put.Where(h => IsIconic(h))) ShowWindowAsync(h, 9); put.Clear(); } }
   public static void Close(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
 }

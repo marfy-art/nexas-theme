@@ -1,6 +1,6 @@
 # NEXUS: ki hoyeche, ki baki
 
-Last update: 30 December 2026
+Last update: 1 January 2027
 
 **Ek nojore:** desktop-er prototype, phone file share ar Android app ache. Asol Windows app-er prothom dhap hoyeche (`windows/NEXUS.exe`).
 
@@ -70,7 +70,7 @@ Eta asol, namuna na.
 
 - [x] Mac-er browser-e desktop, choto theke boro screen porjonto
 - [x] Mac-e 5 GB file, majhkhane line kete, puro thik eshechhe
-- [x] Share server-er 20 ta test, Windows-e
+- [x] Share server-er 25 ta test, Windows-e
 - [x] Windows-er browser-e prototype ar 629 MB file
 - [x] Asol phone diye connect
 
@@ -120,6 +120,12 @@ Eta asol, namuna na.
 - [x] File manager puro screen niye khole; window tene laptop theke monitor-e neya jay
 - [x] Ekta-i taskbar: side bar-er Files, Share, One click open ar Look ekhon taskbar-e, bam pashe
 - [x] Bluetooth list island-e: connect, disconnect, battery, notun device pair, remove
+- [x] Windows key chaple NEXUS-er Start khole; Win+E, Win+V, Win+arrow ager moto
+- [x] Start ar island-e Power: lock, sleep, sign out, restart, shut down (shesh 3 ta abar jiggesh kore)
+- [x] Search-e Windows-er nijer setting ar tool (printer, night light, Task Manager, ityadi)
+- [x] Taskbar-e app rakha ba namano, notun window, shob window lukano, Task Manager, tray icon dekhano
+- [ ] Taskbar-e window-er choto preview, app-er recent file, virtual desktop dekhano: ekhon Alt+Tab ar Win+Tab
+- [ ] App-prati volume ar output device bodlano: ekhon Windows-er setting khole
 - [ ] Asol device diye Bluetooth connect, pair ar remove dekha
 - [ ] Asol mouse diye window ek screen theke onno screen-e tana
 - [x] Theme-er nijer Settings, Photos, Notes, Calendar, Calculator

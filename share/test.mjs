@@ -223,6 +223,10 @@ test('Windows controls: only known ones, only from the laptop page', async () =>
   assert.equal((await desk('pc', { do: 'join', v: 'Test net', pass: 'long enough' })).status, 200); for (const b of [{ v: 'Test net', pass: 'short' }, { v: 'a\tb' }, { v: 'x'.repeat(33) }, {}]) assert.equal((await desk('pc', { do: 'join', ...b })).status, 400, JSON.stringify(b))
   for (const b of [{ do: 'vol', v: '4\nlock\t' }, { do: 'vol', v: -1 }, { do: 'format' }, { do: 'constructor' }, { do: 'wifi', v: 'x' }, {}]) assert.equal((await desk('pc', b)).status, 404, JSON.stringify(b))
   assert.equal((await fetch(D + '/api/pc', { method: 'POST', body: '{"do":"lock"}' })).status, 403, 'other websites cannot')
+  const pw = v => fetch(D + '/api/pc', { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify({ do: 'power', v }) }).then(r => r.status); assert.equal(await pw('sleep'), 200); assert.equal(await pw('off /f'), 404)
+  // every Windows page that search offers is one the server knows
+  const page = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8'), l = new Function('return ' + /const WSET=(\[\[.*\]\]);/.exec(page)[1])(); assert.ok(l.length > 30)
+  for (const [k] of l) assert.equal((await fetch(D + '/api/launch', { method: 'POST', headers: { 'x-nexus': '1' }, body: JSON.stringify({ place: k }) })).status, 200, k)
 })
 test('right-click on the desktop: ids only, safe names, only from the laptop page', async () => {
   const { items } = await (await fetch(D + '/api/desktop')).json(), id = items.find(i => i.name === 'phone.html').id, other = items.find(i => i.name === 'desk.html').name

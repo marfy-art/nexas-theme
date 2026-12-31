@@ -62,7 +62,7 @@ class Isle : Form {
     }
     if (up && had == null && slow % 3 == 0) t.Stay();
     if (t != null && !up && t.Wants) up = Front(device, false); // a window came over from the other screen
-    if (t != null) { bool go = t.Launching; if (go && !went) Expect(device); went = go; }
+    if (t != null) { bool go = t.Launching; if (go && !went) Expect(device); went = go; go = t.Tray; if (go && !tray) Bar.Peek(); tray = go; }
     if (had != null) { Arrive(t); up = t != null && t.Up; }
     if (up && hired) { if (t.Open.Length > 0) { used = true; empty = 0; } else if (used && ++empty > 3) { t.Lift(false); up = hired = false; if (had == null && before != IntPtr.Zero && Wins.All().Contains(before)) Wins.Show(before); } }
     bool news = !up && note != null && DateTime.Now < until && (t == null || !t.Quiet), edge = a.Contains(m) && m.Y <= a.Top + 1 && Math.Abs(m.X - mid) < 200 * z, near = part > .5 && Rectangle.Inflate(now, (int)(20 * z), (int)(20 * z)).Contains(m);
@@ -106,7 +106,7 @@ class Isle : Form {
   // An app was started from here. Its window may come up a few seconds later, and Windows puts it under the window that is in use, or under this desktop while that is
   // in front. So the next window that appears is brought over everything, and the windows it opens right after that, unless the user went to another window meanwhile.
   [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
-  HashSet<IntPtr> had, came = new HashSet<IntPtr>(); IntPtr was; DateTime end; bool went; int empty;
+  HashSet<IntPtr> had, came = new HashSet<IntPtr>(); IntPtr was; DateTime end; bool went, tray; int empty;
   static IEnumerable<IntPtr> Seen() { return Wins.All().Where(h => !Wins.IsIconic(h)); }
   public static void Expect(string device) { var i = all.Find(x => x.device == device); if (i == null) return; AllowSetForegroundWindow(-1); i.had = new HashSet<IntPtr>(Seen()); i.came.Clear(); i.was = GetForegroundWindow(); i.end = DateTime.Now.AddSeconds(20); }
   void Arrive(Theme t) {

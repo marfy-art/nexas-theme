@@ -78,6 +78,8 @@ static class Helper {
     else if (what == "wifi" || what == "bt") { foreach (var r in radios) if (r.Kind == (what == "bt" ? RadioKind.Bluetooth : RadioKind.WiFi)) Get(r.SetStateAsync(v == "1" ? RadioState.On : RadioState.Off), 5000); }
     else if (what == "dismiss") Notes.Dismiss(uint.Parse(v));
     else if (what == "lock") LockWorkStation();
+    // Without "/f": an app with unsaved work may still ask, as with Windows' own button
+    else if (what == "power") { if (v == "sleep") System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false); else Process.Start(new ProcessStartInfo("shutdown.exe", v == "restart" ? "/r /t 0" : v == "off" ? "/s /hybrid /t 0" : "/l") { UseShellExecute = false, CreateNoWindow = true }); }
     else if (what == "play" || what == "next" || what == "prev" || what == "seek") { var c = media.GetCurrentSession(); if (c == null) return; var t = what == "play" ? c.TryTogglePlayPauseAsync() : what == "next" ? c.TrySkipNextAsync() : what == "prev" ? c.TrySkipPreviousAsync() : c.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(int.Parse(v)).Ticks); Get(t, 1500); }
     else if (what == "show" || what == "close") { var h = new IntPtr(long.Parse(v)); if (!Wins.Real(h)) return; if (what == "close") Wins.Close(h); else Wins.Show(h); }
   }

@@ -32,17 +32,18 @@ static class Nexus {
       if (!Hello() && !Start(Path.GetFullPath(app))) return;
       tray = new NotifyIcon { Icon = Draw(), Text = "NEXUS", Visible = true, ContextMenuStrip = Menu() };
       tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Show(); };
-      var ui = new Control(); ui.CreateControl(); var h = ui.Handle; ThreadPool.RegisterWaitForSingleObject(call, (o, t) => ui.BeginInvoke((Action)Show), null, -1, false);
+      ui = new Control(); ui.CreateControl(); var h = ui.Handle; ThreadPool.RegisterWaitForSingleObject(call, (o, t) => ui.BeginInvoke((Action)Show), null, -1, false);
       if (Array.IndexOf(args, "--quiet") < 0) Show();
       var see = new System.Windows.Forms.Timer { Interval = 2500 }; see.Tick += (s, e) => Watch(); see.Start();
       Ask.Listen(); Application.Run(); Ask.Stop(); tray.Visible = false;
     }
   }
+  static Control ui; static void StartKey() { if (Dock.Page == null || !Dock.Page(Screen.FromPoint(Cursor.Position).DeviceName, "apps")) Dock.Start(); }
   static ContextMenuStrip Menu() {
-    var m = new ContextMenuStrip(); var show = new ToolStripMenuItem("NEXUS theme on the desktop"); show.Click += (s, e) => { if (!on) Show(); else Off(); }; m.Items.Add(show); var bar = new ToolStripMenuItem("Use the NEXUS taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (on) { Off(); Show(); } }; m.Items.Add(bar); var peek = new ToolStripMenuItem("Show the Windows taskbar for 15 seconds"); peek.Click += (s, e) => Bar.Peek(); m.Items.Add(peek); var top = new ToolStripMenuItem("Always show the island over windows"); top.Click += (s, e) => Isle.Always = !Isle.Always; m.Items.Add(top); var pop = new ToolStripMenuItem("Also show the Windows popups in the corner"); pop.Click += (s, e) => Isle.Popups = !Isle.Popups; m.Items.Add(pop); m.Items.Add("Open the Windows Start menu", null, (s, e) => Dock.Start()); m.Items.Add("Ask Claude or ChatGPT (Ctrl+Alt+A)", null, (s, e) => global::Ask.Open()); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
+    var m = new ContextMenuStrip(); m.Items.Add("Show or hide all windows", null, (s, e) => Wins.Desktop()); m.Items.Add("Task Manager", null, (s, e) => { try { Process.Start("taskmgr.exe"); } catch (System.ComponentModel.Win32Exception) { } }); m.Items.Add(new ToolStripSeparator()); var show = new ToolStripMenuItem("NEXUS theme on the desktop"); show.Click += (s, e) => { if (!on) Show(); else Off(); }; m.Items.Add(show); var bar = new ToolStripMenuItem("Use the NEXUS taskbar"); bar.Click += (s, e) => { Bar.Wanted = !Bar.Wanted; if (on) { Off(); Show(); } }; m.Items.Add(bar); var win = new ToolStripMenuItem("Windows key opens the NEXUS Start"); win.Click += (s, e) => { WinKey.Wanted = !WinKey.Wanted; if (!WinKey.Wanted) WinKey.Off(); else if (on && Bar.Wanted) WinKey.On(ui, StartKey); }; m.Items.Add(win); var peek = new ToolStripMenuItem("Show the Windows taskbar for 15 seconds"); peek.Click += (s, e) => Bar.Peek(); m.Items.Add(peek); var top = new ToolStripMenuItem("Always show the island over windows"); top.Click += (s, e) => Isle.Always = !Isle.Always; m.Items.Add(top); var pop = new ToolStripMenuItem("Also show the Windows popups in the corner"); pop.Click += (s, e) => Isle.Popups = !Isle.Popups; m.Items.Add(pop); m.Items.Add("Open the Windows Start menu", null, (s, e) => Dock.Start()); m.Items.Add("Ask Claude or ChatGPT (Ctrl+Alt+A)", null, (s, e) => global::Ask.Open()); m.Items.Add("Open NEXUS in a window", null, (s, e) => Window()); m.Items.Add("Open the folder with received files", null, (s, e) => Post("folder", 4000)); m.Items.Add(new ToolStripSeparator());
     var auto = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
     auto.Click += (s, e) => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto.Checked) k.SetValue("NEXUS", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("NEXUS", false); };
-    m.Opening += (s, e) => { show.Checked = on; top.Checked = Isle.Always; pop.Checked = Isle.Popups; peek.Enabled = on && Bar.Wanted; bar.Checked = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
+    m.Opening += (s, e) => { show.Checked = on; top.Checked = Isle.Always; pop.Checked = Isle.Popups; peek.Enabled = on && Bar.Wanted; bar.Checked = Bar.Wanted; win.Checked = WinKey.Wanted; win.Enabled = Bar.Wanted; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto.Checked = k != null && k.GetValue("NEXUS") != null; };
     m.Items.Add(auto); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Quit", null, (s, e) => Quit()); return m;
   }
   static bool Start(string app) {
@@ -62,7 +63,7 @@ static class Nexus {
     if (on) return;
     if (Theme.Edge() == null) { Window(); return; } // the theme is drawn by Edge
     on = true; shown = DateTime.Now; screens = Screens(); var l = Wins.Screens(); Next(l, 0);
-    Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Of = d => themes.Find(t => t.Device == d); Dock.Page = (d, id) => { int i = themes.FindIndex(t => t.Device == d); if (i < 0 || !themes[i].Ready) return false; bool show = Isle.Front(d); themes[i].Type(); ThreadPool.QueueUserWorkItem(_ => Post("page", 4000, "{\"open\":\"" + id + "\",\"show\":" + (show ? "true" : "false") + ",\"n\":" + (i + 1) + "}")); return true; }; Dock.Open(l); }
+    Bar.Hide(); if (Bar.Wanted) { Dock.Menu = tray.ContextMenuStrip; Dock.Ask = () => themes.Count > 0 ? themes[0].Tint : Dock.Tint; Dock.Of = d => themes.Find(t => t.Device == d); Dock.Page = (d, id) => { int i = themes.FindIndex(t => t.Device == d); if (i < 0 || !themes[i].Ready) return false; bool show = Isle.Front(d); themes[i].Type(); ThreadPool.QueueUserWorkItem(_ => Post("page", 4000, "{\"open\":\"" + id + "\",\"show\":" + (show ? "true" : "false") + ",\"n\":" + (i + 1) + "}")); return true; }; Dock.Open(l); WinKey.On(ui, StartKey); }
     Isle.Open(l, d => themes.Find(t => t.Device == d));
   }
   // One screen after the other: the first one starts Edge, the others are more windows of it
@@ -74,7 +75,7 @@ static class Nexus {
   }
   // A monitor was plugged in or out
   static void Watch() { if (on && screens != Screens()) { Off(); Show(); } }
-  static void Off() { on = false; Isle.CloseAll(); Dock.CloseAll(); var l = new System.Collections.Generic.List<Theme>(themes); themes.Clear(); Theme.EndAll(l); Bar.Restore(); }
+  static void Off() { on = false; WinKey.Off(); Isle.CloseAll(); Dock.CloseAll(); var l = new System.Collections.Generic.List<Theme>(themes); themes.Clear(); Theme.EndAll(l); Bar.Restore(); }
   static void Window() { string edge = Theme.Edge(), url = Desk + "desktop#share"; if (edge == null) Process.Start(url); else Process.Start(edge, "--app=" + url + " --window-size=1280,820"); }
   // Asks the share app to end by itself, so the laptop's own Wi-Fi is switched off and set back first
   static void Quit() {
