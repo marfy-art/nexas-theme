@@ -1,11 +1,11 @@
 // The apps in the Windows Start menu: their names, and starting one. Only apps from this list can ever be started.
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileDo, thumb } from './pc.mjs'
-import { folderOf, hasBin, idOf, known as shown, nameOf, PICS } from './disk.mjs'
+import { disk, fileDo, thumb } from './pc.mjs'
+import { canEject, folderOf, hasBin, idOf, unbin, known as shown, nameOf, PICS } from './disk.mjs'
 
 const FAKE = process.env.NEXUS_APPS === 'fake' // for the tests: nothing is really opened
 export const opened = []
@@ -50,11 +50,45 @@ export async function openItem(id) {
 }
 // The right-click menu. Files are named by their id from the list, never by a path. Answers with an error text, or nothing when it worked.
 const MANY = ['cut', 'copy', 'path', 'delete'], ONE = ['props', 'openwith', 'where', 'menu'], BAD = /[\\/:*?"<>|\0-\x1f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i
+// What can be taken back with Ctrl+Z: a new name, a move, a delete. Newest last.
+const past = [], did = x => { past.push(x); if (past.length > 30) past.shift() }
+const is = f => fsp.lstat(f).then(() => true, () => false)
+async function undo() {
+  const u = past.pop(); if (!u) return 'There is nothing to undo.'
+  if (u.del) return await unbin(u.del) ? { undid: 'delete' } : 'Windows could not put this back.'
+  const l = []; for (const [from, to] of u.moved) if (await is(to) && !await is(from)) l.push([from, to])
+  if (!l.length) return 'This can not be undone any more.'
+  if (u.name) { try { await fsp.rename(l[0][1], l[0][0]); return { undid: 'rename' } } catch { return 'Windows did not allow this. The file may be open.' } }
+  for (const d of new Set(l.map(([f]) => path.dirname(f)))) if (!await disk('move', d, ...l.filter(([f]) => path.dirname(f) === d).map(x => x[1]))) return 'Windows did not move everything back.'
+  return { undid: 'move' }
+}
+// A free name: "Photo.zip", then "Photo (2).zip"
+async function free(dir, name, ext = '') { for (let i = 1; ; i++) { const f = path.join(dir, name + (i > 1 ? ` (${i})` : '') + ext); if (!await is(f)) return f } }
+const low = f => path.resolve(f).toLowerCase(), within = (f, d) => low(f) === low(d) || low(f).startsWith(low(d).replace(/\\?$/, path.sep))
+async function carry(what, f, dir) { // drag and drop. Like Windows: to the same drive is a move, to another one a copy
+  if (!dir || !f.length) return 'This is no longer there.'
+  if (what === 'drop') what = f.every(x => path.parse(x.file).root.toLowerCase() === path.parse(dir).root.toLowerCase()) ? 'move' : 'copy'
+  if (what === 'move') { if (f.some(x => x.fixed)) return 'NEXUS does not move or delete this folder.'; f = f.filter(x => low(path.dirname(x.file)) !== low(dir)); if (!f.length) return { did: '' } }
+  if (f.some(x => within(dir, x.file))) return 'A folder can not go into itself.'
+  const to = []; for (const x of f) { const t = path.join(dir, path.basename(x.file)); if (what === 'move' && !await is(t)) to.push([x.file, t]) }
+  const ok = await disk(what, dir, ...f.map(x => x.file)); if (to.length) did({ moved: to })
+  return ok ? { did: what, n: f.length } : 'Windows did not finish this.'
+}
 // `into` is the open folder of the Files page. Without it, the desktop is meant.
 export async function desktopDo(what, ids = [], name = '', into = '', inbox = '') {
   const all = await desktopItems(), f = Array.isArray(ids) ? await Promise.all(ids.map(id => thing(id, all))) : [undefined], dir = into ? await folderOf(into, inbox) : ''
   if (f.some(x => !x) || (into && !dir)) return 'This is no longer there.'
   if (['cut', 'delete', 'rename'].includes(what) && f.some(x => x.fixed)) return 'NEXUS does not move or delete this folder.'
+  if (what === 'undo') return undo()
+  if (['drop', 'move', 'copyto'].includes(what)) return carry(what === 'copyto' ? 'copy' : what, f, dir)
+  if (what === 'purge' && f.length) return f.some(x => x.fixed) ? 'NEXUS does not move or delete this folder.' : (await disk('purge', ...f.map(x => x.file)), {}) // Windows asks "are you sure" itself
+  if (what === 'zip' && f.length) { const at = path.dirname(f[0].file), out = await free(at, f.length > 1 ? path.basename(at) || 'Files' : f[0].file.replace(/.*[\\/]/, '').replace(/(.)\.[^.]+$/, '$1'), '.zip'); if (f.some(x => x.fixed)) return 'Open this folder and pick what is inside.'; return await disk('zip', out, ...f.map(x => x.file)) ? { id: idOf(out) } : 'The ZIP could not be made. A file may be open, or the drive is full.' }
+  if (what === 'unzip' && f.length === 1) { const out = await free(path.dirname(f[0].file), path.basename(f[0].file).replace(/(\.tar)?\.[^.]+$/i, '')); return await disk('unzip', f[0].file, out) ? { id: idOf(out) } : 'This could not be unpacked. It may be damaged, or Windows does not know this kind.' }
+  if (what === 'shortcut' && f.length === 1) { const out = await free(path.dirname(f[0].file) === f[0].file || f[0].fixed ? dirs[0] : path.dirname(f[0].file), nameOf(f[0].file).replace(/[\\/:]/g, '') + ' - Shortcut', '.lnk'); return await disk('shortcut', f[0].file, out) ? { id: idOf(out) } : 'Windows did not allow a shortcut here.' }
+  if (what === 'eject' && f.length === 1) { const d = await canEject(ids[0]); return d && await disk('eject', d) ? {} : 'Windows could not eject this. Something on it may be open.' }
+  if (what === 'terminal' && dir) { if (FAKE) { opened.push(dir); return '' } execFile('wt.exe', ['-d', '.'], { cwd: dir }, e => { if (e?.code === 'ENOENT') spawn('powershell.exe', [], { cwd: dir, detached: true, stdio: 'ignore' }).on('error', () => {}).unref() }); return '' }
+  if (what === 'newtxt') { for (let i = 1; i < 200; i++) try { const to = path.join(dir || dirs[0], i > 1 ? `New text file (${i}).txt` : 'New text file.txt'); await fsp.writeFile(to, '', { flag: 'wx' }); return { id: idOf(to) } } catch (e) { if (e.code !== 'EEXIST') return 'Windows did not allow a new file here.' } return 'There are too many new files.' }
+  if (what === 'paste') { const c = await disk('clip'), at = dir || dirs[0]; if (c?.cut) { const to = []; for (const x of c.files) { const t = path.join(at, path.basename(x)); if (low(t) !== low(x) && !await is(t)) to.push([x, t]) } if (to.length) did({ moved: to }) } }
   if (what === 'paste' || (what === 'menu' && !f.length)) return await fileDo(what === 'menu' && dir ? 'dirmenu' : what, dir ? [dir] : []) ? '' : 'There is no copied file to paste.'
   if (what === 'newdir') {
     for (let i = 1; i < 200; i++) try { const to = path.join(dir || dirs[0], i > 1 ? `New folder (${i})` : 'New folder'); await fsp.mkdir(to); return { id: idOf(to) } } catch (e) { if (e.code !== 'EEXIST') return 'Windows did not allow a new folder here.' }
@@ -64,11 +98,12 @@ export async function desktopDo(what, ids = [], name = '', into = '', inbox = ''
     name = String(name).trim(); if (!name || name.length > 200 || BAD.test(name)) return 'Windows does not allow this name.'
     const ext = /\.(lnk|url)$/i.exec(f[0].file)?.[0] || '', to = path.join(path.dirname(f[0].file), name + ext); if (to === f[0].file) return ''
     if (to.toLowerCase() !== f[0].file.toLowerCase() && await fsp.stat(to).catch(() => 0)) return 'There is already something with this name.'
-    try { await fsp.rename(f[0].file, to); return { id: idOf(to) } } catch { return 'Windows did not allow this. The file may be open, or it belongs to all users.' }
+    try { await fsp.rename(f[0].file, to); did({ name: true, moved: [[f[0].file, to]] }); return { id: idOf(to) } } catch { return 'Windows did not allow this. The file may be open, or it belongs to all users.' }
   }
   if (!(MANY.includes(what) && f.length || ONE.includes(what) && f.length === 1)) return 'Windows did not take that.'
-  if (what === 'delete') for (const x of f) if (!await hasBin(x.file)) return 'This drive has no Recycle Bin, so it would be gone for ever. Use All Windows options for that.'
-  return await fileDo(what, f.map(x => x.file)) ? '' : what === 'delete' ? 'Not deleted. The file may be open, or it belongs to all users.' : 'Windows did not take that.'
+  if (what === 'delete') for (const x of f) if (!await hasBin(x.file)) return desktopDo('purge', ids, '', '', inbox) // no Recycle Bin there, like on a USB stick: Windows asks first
+  const ok = await fileDo(what, f.map(x => x.file)); if (ok && what === 'delete') did({ del: f.map(x => x.file) })
+  return ok ? '' : what === 'delete' ? 'Not deleted. The file may be open, or it belongs to all users.' : 'Windows did not take that.'
 }
 // A small picture of a desktop file, made by Windows itself and kept in the temp folder
 const THUMBS = path.join(tmpdir(), 'nexus-thumbs')

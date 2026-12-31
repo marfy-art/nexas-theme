@@ -29,9 +29,9 @@ async function places() {
 export const nameOf = f => path.basename(f).replace(/\.(lnk|url)$/i, '') || f
 const drives = async () => WIN ? await disk('drives') || [] : []
 const root = f => path.parse(f).root
-export async function start(inbox) {
-  const p = await places(), d = await drives()
-  return { places: [...Object.keys(NAMES).filter(k => k !== 'home').map(k => ({ key: k, name: NAMES[k], id: idOf(p[k], true) })), { key: 'phone', name: 'From your phone', id: idOf(path.resolve(inbox), true) }],
+export async function start(inbox, pins = []) {
+  const p = await places(), d = await drives(), own = (await Promise.all(pins.map(async f => { const st = await fsp.stat(f).catch(() => null); return st && { ...await row(path.dirname(f), { name: path.basename(f), isDirectory: () => st.isDirectory(), isSymbolicLink: () => false }), in: path.basename(path.dirname(f)) || root(f) } }))).filter(Boolean)
+  return { pins: own, places: [...Object.keys(NAMES).filter(k => k !== 'home').map(k => ({ key: k, name: NAMES[k], id: idOf(p[k], true) })), { key: 'phone', name: 'From your phone', id: idOf(path.resolve(inbox), true) }],
     drives: d.map(x => ({ id: idOf(x.path, true), name: x.name, letter: x.path.replace(/\\$/, ''), total: x.total, free: x.free, kind: x.kind })) }
 }
 async function find(id, inbox) { // the folder behind a number, or behind one of the names above
@@ -40,6 +40,7 @@ async function find(id, inbox) { // the folder behind a number, or behind one of
   return seen.get(id)?.file
 }
 export const folderOf = find
+const SYS = /^(desktop\.ini|thumbs\.db|ntuser\..*|\$.*|system volume information|pagefile\.sys|hiberfil\.sys|swapfile\.sys|dumpstack\.log.*)$|^~(\$|nexus-)/i // never shown, also not with "hidden files" on
 const SKIP = /^(desktop\.ini|thumbs\.db|ntuser\..*|\$.*|system volume information|pagefile\.sys|hiberfil\.sys|swapfile\.sys|dumpstack\.log.*)$|^[.~]/i
 export const PICS = /\.(jpe?g|jfif|png|gif|webp|bmp|tiff?|heic|avif|svg|psd|psb|ai|eps|pdf|mp4|mov|mkv|webm|avi)$/i
 async function row(dir, e) {
@@ -47,23 +48,52 @@ async function row(dir, e) {
   if (!st && e.isSymbolicLink()) return null // old Windows links that nobody may open
   return { id: idOf(file), name: nameOf(file), folder, app: !folder && /\.(lnk|url|exe)$/i.test(e.name), pic: !folder && PICS.test(e.name) ? Math.round(st?.mtimeMs || 1) : 0, size: folder ? 0 : st?.size || 0, at: Math.round(st?.mtimeMs || 0) }
 }
-export async function list(id, inbox, extra = []) {
+export async function list(id, inbox, extra = [], all_ = false) {
   const dir = await find(id, inbox); if (!dir) return { error: 'gone' }
   const spot = await places(), dirs = dir === spot.desktop ? [dir, ...extra.filter(d => path.resolve(d) !== dir)] : [dir]
   let all = []
   for (const d of dirs) {
     const [l, hidden] = await Promise.all([fsp.readdir(d, { withFileTypes: true }).catch(e => e), WIN ? disk('hidden', d) : null])
     if (l instanceof Error) { if (d !== dir) continue; return { error: l.code === 'ENOENT' || l.code === 'ENOTDIR' ? 'gone' : 'closed' } }
-    const no = new Set(hidden || []); all.push(...l.filter(e => !SKIP.test(e.name) && !no.has(e.name)).map(e => [d, e]))
+    const no = new Set(hidden || []); all.push(...l.filter(e => all_ ? !SYS.test(e.name) : !SKIP.test(e.name) && !no.has(e.name)).map(e => [d, e, SKIP.test(e.name) || no.has(e.name)]))
   }
   const n = all.length; if (n > MAX) all = all.sort(([, a], [, b]) => b.isDirectory() - a.isDirectory() || a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, MAX)
-  const items = (await Promise.all(all.map(([d, e]) => row(d, e)))).filter(Boolean)
+  const items = (await Promise.all(all.map(async ([d, e, hid]) => { const r = await row(d, e); return r && hid ? { ...r, hid } : r }))).filter(Boolean)
   // Where we are: from the nearest known place down
   const at = Object.entries({ ...spot, phone: path.resolve(inbox) }).filter(([, p]) => dir === p || dir.startsWith(p.endsWith(path.sep) ? p : p + path.sep)).sort((a, b) => b[1].length - a[1].length)[0]
   const crumbs = [], top = at ? at[1] : root(dir)
   for (let p = dir; ; p = path.dirname(p)) { crumbs.unshift({ id: idOf(p), name: p === top ? at ? at[0] === 'phone' ? 'From your phone' : NAMES[at[0]] : p.replace(/\\$/, '') : path.basename(p) }); if (p === top || p === path.dirname(p)) break }
   const up = path.dirname(dir)
   return { id: idOf(dir), key: at && dir === at[1] ? at[0] : '', crumbs, up: up === dir ? '' : idOf(up), items, more: n - all.length }
+}
+// Only the folders inside, for the tree at the side
+export async function subs(id, inbox) {
+  const dir = await find(id, inbox); if (!dir) return { error: 'gone' }
+  const [l, hidden] = await Promise.all([fsp.readdir(dir, { withFileTypes: true }).catch(() => null), WIN ? disk('hidden', dir) : null]); if (!l) return { error: 'closed' }
+  const no = new Set(hidden || [])
+  return { items: l.filter(e => e.isDirectory() && !SKIP.test(e.name) && !no.has(e.name)).map(e => ({ id: idOf(path.join(dir, e.name)), name: e.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, 400) }
+}
+// The address line. This is the only place where a path is shown or read, and only when the user clicks on it.
+export async function where(b, inbox) {
+  if (b.id) { const f = await find(b.id, inbox); return f ? { path: f } : null }
+  const s = String(b.path || '').trim().replace(/^"|"$/g, '').replace(/%(\w+)%/g, (m, k) => process.env[k] ?? m), name = Object.keys(NAMES).find(k => NAMES[k].toLowerCase() === s.toLowerCase())
+  if (name) return { id: name }
+  if (s.length > 1000 || !(WIN ? /^[a-z]:([\\/]|$)/i : /^\//).test(s)) return null
+  const f = path.resolve(s.length === 2 ? s + '\\' : s), st = await fsp.stat(f).catch(() => null); if (!st) return null
+  return st.isDirectory() ? { id: idOf(f) } : { id: idOf(path.dirname(f)), pick: idOf(f) }
+}
+// The files that were opened last, from Windows' own list
+let late = null, lateAt = 0 // reading it takes Windows more than a second, so not more often than every 30 seconds
+export function recent() { if (!late || Date.now() - lateAt > 30e3) { lateAt = Date.now(); late = readRecent() } return late }
+async function readRecent() {
+  const l = HOME ? (await fsp.readdir(path.join(HOME, 'Documents'))).map((n, i) => ({ path: path.join(HOME, 'Documents', n), at: 1e12 + i })) : await disk('recent') || [] // with an example home, the real list stays out
+  return { items: (await Promise.all(l.map(async x => { const st = await fsp.stat(x.path).catch(() => null); if (!st?.isFile()) return null; return { ...await row(path.dirname(x.path), { name: path.basename(x.path), isDirectory: () => false, isSymbolicLink: () => false }), at: x.at, in: path.basename(path.dirname(x.path)) || root(x.path) } }))).filter(Boolean).slice(0, 24) }
+}
+const TEXT = /\.(txt|md|log|csv|json|js|mjs|ts|tsx|jsx|css|html?|xml|ya?ml|ini|cfg|conf|py|cs|c|cpp|h|java|kt|go|rs|php|rb|sh|ps1|bat|cmd|sql|srt|vtt|toml|env|gitignore)$/i
+export async function peek(id) { // the first lines of a text file, for the preview
+  const f = seen.get(id)?.file; if (!f || !TEXT.test(f)) return { text: '' }
+  const h = await fsp.open(f).catch(() => null); if (!h) return { text: '' }
+  try { const b = Buffer.alloc(16384), { bytesRead: n } = await h.read(b, 0, b.length, 0), d = b.subarray(0, n), u = n > 1 && d[0] === 0xff && d[1] === 0xfe; const t = d.toString(u ? 'utf16le' : 'utf8').replace(/^\ufeff/, ''); return { text: t.includes('\0') ? '' : t } } catch { return { text: '' } } finally { await h.close() }
 }
 let turn = 0 // a newer search ends the older one
 export async function search(id, q, inbox) {
@@ -82,6 +112,12 @@ export async function search(id, q, inbox) {
 }
 // Without a Recycle Bin, like on a USB stick, deleting would be for ever. That is left to Windows.
 export async function hasBin(file) { if (!WIN) return true; const d = (await drives()).find(d => d.path.toLowerCase() === root(file).toLowerCase()); return !!d && d.kind === 'fixed' }
+export const canEject = async id => { const f = seen.get(id)?.file, d = f && (await drives()).find(d => d.path === f); return d?.kind === 'removable' ? d.path : '' }
+// Puts back what was deleted last from these places
+export async function unbin(files) {
+  const l = await disk('bin') || [], want = files.map(f => l.find(x => (x.old || '').toLowerCase() === f.toLowerCase())?.path); if (want.some(x => !x)) return false
+  return await disk('restore', ...want)
+}
 export async function bin() {
   const l = await disk('bin'); if (!l) return { error: 'closed' }
   bins.clear(); return { items: l.map(x => { const id = 'b' + hash(x.path).slice(0, 16); bins.set(id, x.path); return { id, name: x.name, folder: x.folder, size: x.size, at: x.at, in: x.from } }) }

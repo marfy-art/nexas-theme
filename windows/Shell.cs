@@ -19,8 +19,8 @@ class Shell : Form {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHParseDisplayName(string n, IntPtr b, out IntPtr pidl, int i, IntPtr o);
   [DllImport("shell32.dll")] static extern int SHBindToParent(IntPtr pidl, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IFolder f, out IntPtr last);
   [DllImport("shell32.dll")] static extern int SHGetDesktopFolder([MarshalAs(UnmanagedType.Interface)] out IFolder f);
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FILEOP { public IntPtr hwnd; public uint func; public string from, to; public ushort flags; public int stopped; public IntPtr map; public string title; }
-  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref FILEOP o);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct FILEOP { public IntPtr hwnd; public uint func; public string from, to; public ushort flags; public int stopped; public IntPtr map; public string title; }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHFileOperation(ref FILEOP o);
   [DllImport("shell32.dll")] static extern int SHBindToObject(IntPtr psf, IntPtr pidl, IntPtr b, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IFolder f);
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern bool SHObjectProperties(IntPtr h, int kind, string file, string page);
   [DllImport("user32.dll")] static extern IntPtr CreatePopupMenu();

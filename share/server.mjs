@@ -175,6 +175,7 @@ setInterval(async () => {
 
 /* ---------- settings that are remembered ---------- */
 let config = {}
+const pins = () => Array.isArray(config.pins) ? config.pins.filter(f => typeof f === 'string') : []
 async function remember(x) { Object.assign(config, x); if (!process.env.NEXUS_DIR) await fsp.writeFile(CONFIG, JSON.stringify(config)).catch(() => {}) }
 
 /* ---------- small http helpers ---------- */
@@ -479,8 +480,11 @@ async function desk(req, res, url) {
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
     if (p === '/api/pc') return json(res, pc())
-    if (p === '/api/places') return json(res, await disk.start(INBOX))
-    if (p === '/api/dir') return json(res, await disk.list(url.searchParams.get('id') || '', INBOX, await desktopDirs()))
+    if (p === '/api/places') return json(res, await disk.start(INBOX, pins()))
+    if (p === '/api/dir') return json(res, await disk.list(url.searchParams.get('id') || '', INBOX, await desktopDirs(), url.searchParams.has('hid')))
+    if (p === '/api/tree') return json(res, await disk.subs(url.searchParams.get('id') || '', INBOX))
+    if (p === '/api/recent') return json(res, await disk.recent())
+    if (p === '/api/peek') return json(res, await disk.peek(url.searchParams.get('id')))
     if (p === '/api/find') return json(res, await disk.search(url.searchParams.get('id') || '', url.searchParams.get('q') || '', INBOX))
     if (p === '/api/bin') return json(res, await disk.bin())
     if (p === '/api/view') { // a picture in full size, for the Photos page
@@ -519,6 +523,8 @@ async function desk(req, res, url) {
     return json(res, { ok: true })
   }
   if (p === '/api/file') { const e = await desktopDo(b.do, b.ids, b.name, b.dir, INBOX); if (typeof e === 'string' && e) throw new Bad(409, e); return json(res, { ok: true, ...e }) }
+  if (p === '/api/goto') { const r = await disk.where(b, INBOX); if (!r) throw new Bad(404, 'There is no folder with that address.'); return json(res, r) }
+  if (p === '/api/pin') { const f = await fileOf(b.v) || await disk.folderOf(b.v, INBOX); if (!f) throw new Bad(404, 'This is no longer there.'); await remember({ pins: [...pins().filter(x => x !== f), ...(b.on ? [f] : [])].slice(-40) }); return json(res, { ok: true }) }
   if (p === '/api/bin') { const e = await disk.binDo(b.do, b.ids); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
   if (p === '/api/page') { S.page = { open: b.open === 'files' ? 'files' : '', n: String(b.n || 1), at: Date.now() }; push(); return json(res, { ok: true }) } // the taskbar opens a page of the theme
   if (p === '/api/send') { // files picked in the Files page, for the phone

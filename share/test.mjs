@@ -246,6 +246,23 @@ test('Files page: folders by number only, fixed folders stay, phones cannot', as
   for (const u of ['places', 'dir?id=docs', 'find?id=docs&q=plan', 'bin', 'view?id=' + by('p.png').id]) assert.equal((await fetch(P + '/api/' + u)).status, 401, 'phones cannot: ' + u)
   for (const u of ['send', 'bin', 'page']) assert.equal((await fetch(D + '/api/' + u, { method: 'POST', body: '{}' })).status, 403, 'other websites cannot: ' + u)
 })
+test('Files page: undo, address, pins, ZIP and drag keep to the rules', async () => {
+  const docs = path.join(DIR, 'home', 'Documents'); fs.mkdirSync(path.join(docs, 'In'), { recursive: true }); fs.writeFileSync(path.join(docs, 'u.txt'), 'text here'); fs.writeFileSync(path.join(docs, 'keep.txt'), 'mine'); fs.writeFileSync(path.join(docs, '.secret'), 'x')
+  const get = async u => (await fetch(D + '/api/' + u)).json(), by = async n => (await get('dir?id=docs')).items.find(i => i.name === n), file = (b, s) => desk('file', b).then(r => (assert.equal(r.status, s, JSON.stringify(b)), r.json())), u = await by('u.txt'), into = await by('In')
+  const n = await file({ do: 'rename', ids: [u.id], name: 'v.txt' }, 200); assert.equal((await file({ do: 'undo' }, 200)).undid, 'rename'); assert.ok(fs.existsSync(path.join(docs, 'u.txt')))
+  await file({ do: 'rename', ids: [u.id], name: 'w.txt' }, 200); fs.writeFileSync(path.join(docs, 'u.txt'), 'new one'); await file({ do: 'undo' }, 409); assert.equal(fs.readFileSync(path.join(docs, 'u.txt'), 'utf8'), 'new one', 'undo never writes over a file')
+  assert.equal((await file({ do: 'drop', ids: [u.id], dir: into.id }, 200)).did, 'move'); await file({ do: 'move', ids: [into.id], dir: into.id }, 409); await file({ do: 'drop', ids: [u.id], dir: 'C:\\' }, 409); await file({ do: 'drop', ids: [], dir: 'docs' }, 409)
+  const fixed = (await get('places')).places.find(p => p.key === 'docs').id; for (const what of ['move', 'purge', 'zip']) await file({ do: what, ids: [fixed], dir: 'down' }, 409)
+  assert.ok((await file({ do: 'newtxt', dir: 'docs' }, 200)).id); assert.ok((await file({ do: 'zip', ids: [u.id] }, 200)).id); await file({ do: 'eject', ids: [u.id] }, 409)
+  assert.equal((await get('dir?id=docs')).items.some(i => i.name === '.secret'), false); assert.equal((await get('dir?id=docs&hid=1')).items.find(i => i.name === '.secret').hid, true); assert.equal((await get('dir?id=docs&hid=1')).items.some(i => i.name === 'desktop.ini'), false)
+  const go = async b => { const r = await desk('goto', b); return { s: r.status, ...await r.json() } }, w = await go({ id: 'docs' }); assert.equal(w.path, docs); assert.equal((await go({ path: docs })).id, fixed); const f = await go({ path: '"' + path.join(docs, 'keep.txt') + '"' }); assert.equal(f.id, fixed); assert.equal(f.pick, (await by('keep.txt')).id)
+  for (const x of ['\\\\server\\share', 'nothing', '', path.join(docs, 'none')]) assert.equal((await go({ path: x })).s, 404, x)
+  assert.equal((await get('peek?id=' + (await by('keep.txt')).id)).text, 'mine'); assert.equal((await get('peek?id=' + (await by('p.png')).id)).text, '')
+  assert.equal((await desk('pin', { v: into.id, on: true })).status, 200); assert.deepEqual((await get('places')).pins.map(p => p.name), ['In']); await desk('pin', { v: into.id, on: false }); assert.deepEqual((await get('places')).pins, []); assert.equal((await desk('pin', { v: 'x', on: true })).status, 404)
+  assert.ok((await get('tree?id=docs')).items.every(i => i.id && i.name && !i.path)); assert.ok((await get('recent')).items.length)
+  for (const x of ['tree?id=docs', 'recent', 'peek?id=' + u.id]) assert.equal((await fetch(P + '/api/' + x)).status, 401, x)
+  for (const x of ['goto', 'pin', 'file']) { assert.equal((await fetch(D + '/api/' + x, { method: 'POST', body: '{}' })).status, 403, x); assert.notEqual((await fetch(P + '/api/' + x, { method: 'POST', headers: { 'x-nexus': '1' }, body: '{}' })).status, 200, x) }
+})
 test('through a router: locked with the key from the code', async () => {
   const seal = await import('./seal.mjs'), Seal = new Function(fs.readFileSync(path.join(here, 'ui', 'seal.js'), 'utf8') + ';return Seal')()
   for (const n of [0, 1, 15, 16, 63, 64, 65, 5000]) { const k = crypto.randomBytes(32), d = crypto.randomBytes(n); assert.deepEqual(seal.open(k, Buffer.from(Seal.close(new Uint8Array(k), d, 'x')), 'x'), d); assert.deepEqual(Buffer.from(Seal.open(new Uint8Array(k), seal.close(k, d, 'x'), 'x')), d); assert.equal(seal.open(k, seal.close(k, d, 'x'), 'y'), null) }
