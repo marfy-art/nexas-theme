@@ -35,7 +35,7 @@ class Dock : Form {
   class Item { public string key, name, exe, link; public IntPtr win; public Bitmap icon; }
   static List<Item> pins, items = new List<Item>(); static string sign = ""; static readonly Dictionary<IntPtr, Item> known = new Dictionary<IntPtr, Item>();
   static readonly List<Dock> all = new List<Dock>(); static Timer read; public static Color Tint = Color.FromArgb(70, 84, 96); public static new ContextMenuStrip Menu; public static Func<Color> Ask; public static Func<string, string, bool> Page; public static Func<string, Theme> Of;
-  // The pages of NEXUS: their sign in Windows' own icon font, and their name. The first five are always there.
+  // The pages of NEXUS: their sign in Windows' own icon font, and their name. The first three are always there, the others while they are open (Start has buttons for them).
   static readonly string[][] Pages = { new[] { "apps", "", "Start" }, new[] { "files", "\uED41", "Files" }, new[] { "share", "\uE724", "Share with phone" }, new[] { "launch", "\uE945", "One click open" }, new[] { "look", "\uE790", "Colour, wallpaper, clock" }, new[] { "settings", "\uE713", "Settings" }, new[] { "photos", "\uE8B9", "Photos" }, new[] { "notes", "\uE70B", "Notes" }, new[] { "calendar", "\uE787", "Calendar" }, new[] { "calc", "\uE8EF", "Calculator" }, new[] { "hello", "\uE76E", "Welcome" } };
   public static void Start() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
 
@@ -72,11 +72,15 @@ class Dock : Form {
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x80000 | 0x8 | 0x08000000; return p; } } // no Alt+Tab, see-through, on top, never takes the keyboard
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override void OnShown(EventArgs e) { base.OnShown(e); Draw(); }
-  int Cell { get { return (int)(46 * z); } } int Pad { get { return (int)(8 * z); } }
-  string[] open = new string[0]; List<string[]> mine = Pages.Take(5).ToList(); // the pages on this screen
-  int Fits { get { return Math.Max(1, (Area.Height - Pad * 8) / Cell - mine.Count); } } int Count { get { return mine.Count + Math.Min(items.Count, Fits); } }
-  Item It(int i) { return i >= mine.Count && i < Count ? items[i - mine.Count] : null; }
-  Rectangle Rest() { var a = Area; int h = Pad * 2 + Cell * Count, w = (int)(56 * z); return new Rectangle(a.Left + (int)(10 * z), a.Top + (a.Height - h) / 2, w, h); }
+  int Cell { get { return (int)(39 * z); } } int Pad { get { return (int)(6 * z); } }
+  string[] open = new string[0]; List<string[]> mine = Pages.Take(Fixed).ToList(); // the pages on this screen
+  int Fits { get { return Math.Max(1, (Area.Height - Pad * 8) / Cell - mine.Count - 1); } } 
+  // Kept short: open apps first, then pinned ones up to five in all, in their usual order. The last button shows the rest until the mouse leaves.
+  const int Fixed = 3, Few = 5; bool wide; int gone;
+  List<Item> Pick() { if (items.Count <= Few + 1 || wide) return items.Take(Fits).ToList(); var f = GetForegroundWindow(); var keep = new HashSet<Item>(items.OrderBy(i => i.win == IntPtr.Zero ? 2 : i.win == f ? 0 : 1).Take(Few)); return items.Where(keep.Contains).ToList(); }
+  List<Item> show = new List<Item>(); bool More { get { return show.Count < items.Count && !wide; } } int Count { get { return mine.Count + show.Count + (More ? 1 : 0); } }
+  Item It(int i) { return i >= mine.Count && i < mine.Count + show.Count ? show[i - mine.Count] : null; }
+  Rectangle Rest() { var a = Area; int h = Pad * 2 + Cell * Count, w = (int)(48 * z); return new Rectangle(a.Left + (int)(10 * z), a.Top + (a.Height - h) / 2, w, h); }
   // Another screen on the left: the taskbar only fades there, or it would slide over that one. And that edge is no wall for the mouse, so it is wider.
   bool Inner { get { var a = Area; return Screen.AllScreens.Any(s => s.DeviceName != device && s.Bounds.Right == a.Left && s.Bounds.Top < a.Bottom && s.Bounds.Bottom > a.Top); } }
   Point Spot(Rectangle r) { return part == 0 ? new Point(r.X, -32000) : new Point(r.X - (int)((1 - part) * (Inner ? 8 * z : r.Width + 16 * z)), r.Y); }
@@ -85,33 +89,35 @@ class Dock : Form {
   void Step() {
     var m = Cursor.Position; var a = Area; var r = Rest(); bool near = part > 0 && Rectangle.Inflate(new Rectangle(a.Left, r.Y, r.Right - a.Left, r.Height), (int)(12 * z), (int)(24 * z)).Contains(m), edge = a.Contains(m) && m.X < a.Left + (Inner ? 10 * z : 2) && m.Y >= r.Y - 24 * z && m.Y <= r.Bottom + 24 * z;
     var t = Of == null ? null : Of(device); bool up = t != null && t.Up, full = t != null && t.Full;
-    if (slow % 3 == 0 && t != null) { var o = t.Open; if (!o.SequenceEqual(open)) { open = o; mine = Pages.Where((p, i) => i < 5 || o.Any(x => x.TrimEnd('-') == p[0])).ToList(); over = -1; Draw(); r = Rest(); } }
+    if (slow % 3 == 0 && t != null) { var o = t.Open; if (!o.SequenceEqual(open)) { open = o; mine = Pages.Where((p, i) => i < Fixed || o.Any(x => x.TrimEnd('-') == p[0])).ToList(); over = -1; Draw(); r = Rest(); } }
     if (slow++ % 6 == 0) free = !full && (up || !Wins.All().Any(h => { Wins.RECT w; if (Wins.IsIconic(h) || !Wins.GetWindowRect(h, out w)) return false; return Rectangle.FromLTRB(w.L, w.T, w.R, w.B).IntersectsWith(r); }));
+    gone = near ? 0 : gone + 1; if (wide && gone > 14 && !(Menu != null && Menu.Visible)) { wide = false; over = -1; Draw(); }
     wait = edge || (near && !free && part > .9) ? Math.Min(wait + 1, 12) : Math.Max(0, wait - 1); // a short touch is not enough, and it does not leave at once
     bool want = free || wait > 3 || (Menu != null && Menu.Visible && part > .5); double to = want ? 1 : 0; if (part == to) return;
     part = Math.Abs(to - part) < .06 ? to : part + (to - part) * .42; if (part == 1) SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); Draw();
   }
   internal static GraphicsPath Round(RectangleF r, float c) { var p = new GraphicsPath(); c *= 2; p.AddArc(r.X, r.Y, c, c, 180, 90); p.AddArc(r.Right - c, r.Y, c, c, 270, 90); p.AddArc(r.Right - c, r.Bottom - c, c, c, 0, 90); p.AddArc(r.X, r.Bottom - c, c, c, 90, 90); p.CloseFigure(); return p; }
   void Draw() {
-    if (!IsHandleCreated || IsDisposed) return; var r = Rest(); var at = Spot(r); bool light = Tint.GetBrightness() > .6; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; var front = GetForegroundWindow();
+    if (!IsHandleCreated || IsDisposed) return; show = Pick(); var r = Rest(); var at = Spot(r); bool light = Tint.GetBrightness() > .6; var ink = light ? Color.FromArgb(24, 34, 42) : Color.White; var front = GetForegroundWindow();
     using (var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppPArgb)) {
-      using (var g = Graphics.FromImage(b)) using (var box = Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 20 * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(242, ControlPaint.Light(Tint, .25f)), Color.FromArgb(242, Tint), 0f)) using (var line = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) {
+      using (var g = Graphics.FromImage(b)) using (var box = Round(new RectangleF(.5f, .5f, r.Width - 1.5f, r.Height - 1.5f), 17 * z)) using (var fill = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height), Color.FromArgb(242, ControlPaint.Light(Tint, .25f)), Color.FromArgb(242, Tint), 0f)) using (var line = new Pen(Color.FromArgb(light ? 150 : 74, 255, 255, 255))) using (var soft = new SolidBrush(ink)) {
         g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.FillPath(fill, box); g.DrawPath(line, box);
-        if (Count > mine.Count) using (var cut = new Pen(Color.FromArgb(60, ink))) g.DrawLine(cut, r.Width * .3f, Pad + mine.Count * Cell, r.Width * .7f, Pad + mine.Count * Cell);
+        if (show.Count > 0) using (var cut = new Pen(Color.FromArgb(60, ink))) g.DrawLine(cut, r.Width * .3f, Pad + mine.Count * Cell, r.Width * .7f, Pad + mine.Count * Cell);
         for (int i = 0; i < Count; i++) {
-          float y = Pad + i * Cell, c = Cell, x = (r.Width - c) / 2 + 1.5f * z, s = 28 * z, ix = x + (c - s) / 2, iy = y + (c - s) / 2;
-          if (i == over) using (var hv = Round(new RectangleF(x + 1, y + 2 * z, c - 2, c - 4 * z), 13 * z)) using (var hb = new SolidBrush(Color.FromArgb(38, ink))) g.FillPath(hb, hv);
-          if (i == 0) { float q = 9.5f * z, o = ix + (s - q * 2 - 3 * z) / 2, v = iy + (s - q * 2 - 3 * z) / 2; for (int k = 0; k < 4; k++) using (var t = Round(new RectangleF(o + (k % 2) * (q + 3 * z), v + (k / 2) * (q + 3 * z), q, q), 3 * z)) g.FillPath(soft, t); continue; }
+          float y = Pad + i * Cell, c = Cell, x = (r.Width - c) / 2 + 1.5f * z, s = 24 * z, ix = x + (c - s) / 2, iy = y + (c - s) / 2;
+          if (i == over) using (var hv = Round(new RectangleF(x + 1, y + 2 * z, c - 2, c - 4 * z), 11 * z)) using (var hb = new SolidBrush(Color.FromArgb(38, ink))) g.FillPath(hb, hv);
+          if (i == 0) { float q = 8 * z, o = ix + (s - q * 2 - 3 * z) / 2, v = iy + (s - q * 2 - 3 * z) / 2; for (int k = 0; k < 4; k++) using (var t = Round(new RectangleF(o + (k % 2) * (q + 3 * z), v + (k / 2) * (q + 3 * z), q, q), 3 * z)) g.FillPath(soft, t); continue; }
           if (i < mine.Count) {
             if (mine[i][0] == "files") using (var line2 = new Pen(ink, 1.5f * z) { LineJoin = LineJoin.Round }) using (var q = new GraphicsPath()) { // Windows' folder sign looks like a sheet of paper
-              float u = 21 * z, a1 = x + (c - u) / 2, b1 = iy + (s - u * .78f) / 2, e1 = a1 + u, d1 = b1 + u * .78f, k = 5 * z; q.AddArc(a1, b1, k, k, 180, 90); q.AddLine(a1 + u * .36f, b1, a1 + u * .5f, b1 + u * .14f); q.AddArc(e1 - k, b1 + u * .14f, k, k, 270, 90); q.AddArc(e1 - k, d1 - k, k, k, 0, 90); q.AddArc(a1, d1 - k, k, k, 90, 90); q.CloseFigure(); g.DrawPath(line2, q);
+              float u = 18 * z, a1 = x + (c - u) / 2, b1 = iy + (s - u * .78f) / 2, e1 = a1 + u, d1 = b1 + u * .78f, k = 5 * z; q.AddArc(a1, b1, k, k, 180, 90); q.AddLine(a1 + u * .36f, b1, a1 + u * .5f, b1 + u * .14f); q.AddArc(e1 - k, b1 + u * .14f, k, k, 270, 90); q.AddArc(e1 - k, d1 - k, k, k, 0, 90); q.AddArc(a1, d1 - k, k, k, 90, 90); q.CloseFigure(); g.DrawPath(line2, q);
             }
-            else using (var f = new Font("Segoe MDL2 Assets", 20 * z, GraphicsUnit.Pixel)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(mine[i][1], f, soft, new RectangleF(x, iy + z, c, s), sf); }
-            bool on = open.Contains(mine[i][0]), away = open.Contains(mine[i][0] + "-"); if (on || away) { float w = (on ? 16 : 6) * z; using (var t = Round(new RectangleF(4 * z, y + (c - w) / 2, 3 * z, w), 1.4f * z)) g.FillPath(soft, t); } continue;
+            else using (var f = new Font("Segoe MDL2 Assets", 17 * z, GraphicsUnit.Pixel)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(mine[i][1], f, soft, new RectangleF(x, iy + z, c, s), sf); }
+            bool on = open.Contains(mine[i][0]), away = open.Contains(mine[i][0] + "-"); if (on || away) { float w = (on ? 13 : 5) * z; using (var t = Round(new RectangleF(3 * z, y + (c - w) / 2, 3 * z, w), 1.4f * z)) g.FillPath(soft, t); } continue;
           }
-          var it = It(i); if (it.icon != null) g.DrawImage(it.icon, ix, iy, s, s);
+          var it = It(i); if (it == null) { for (int k = -1; k < 2; k++) g.FillEllipse(soft, x + c / 2 + k * 6 * z - 1.6f * z, y + c / 2 - 1.6f * z, 3.2f * z, 3.2f * z); continue; }
+          if (it.icon != null) g.DrawImage(it.icon, ix, iy, s, s);
           else using (var t = Round(new RectangleF(ix, iy, s, s), 9 * z)) using (var f = new Font("Segoe UI", 12 * z, FontStyle.Bold, GraphicsUnit.Pixel)) using (var tb = new SolidBrush(Tint)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.FillPath(soft, t); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(it.name.Length > 2 ? it.name.Substring(0, 2) : it.name, f, tb, new RectangleF(ix, iy, s, s), sf); }
-          if (it.win != IntPtr.Zero) { float w = (it.win == front ? 16 : 6) * z; using (var t = Round(new RectangleF(4 * z, y + (c - w) / 2, 3 * z, w), 1.4f * z)) g.FillPath(soft, t); }
+          if (it.win != IntPtr.Zero) { float w = (it.win == front ? 13 : 5) * z; using (var t = Round(new RectangleF(3 * z, y + (c - w) / 2, 3 * z, w), 1.4f * z)) g.FillPath(soft, t); }
         }
       }
       Put(Handle, b, at, part);
@@ -125,7 +131,7 @@ class Dock : Form {
   }
   public static void Raise() { foreach (var d in all) SetWindowPos(d.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x13); }
   int At(int y) { int i = (y - Pad) / Cell; return y < Pad || i >= Count ? -1 : i; }
-  protected override void OnMouseMove(MouseEventArgs e) { int i = At(e.Y); if (i == over) return; over = i; Draw(); if (i < 0) tip.Hide(this); else tip.Show(i < mine.Count ? mine[i][2] : It(i).name, this, Width + (int)(8 * z), Pad + i * Cell + (int)(12 * z)); }
+  protected override void OnMouseMove(MouseEventArgs e) { int i = At(e.Y); if (i == over) return; over = i; Draw(); if (i < 0) tip.Hide(this); else tip.Show(i < mine.Count ? mine[i][2] : It(i) == null ? "More apps" : It(i).name, this, Width + (int)(8 * z), Pad + i * Cell + (int)(12 * z)); }
   protected override void OnMouseLeave(EventArgs e) { over = -1; tip.Hide(this); Draw(); }
   protected override void OnMouseUp(MouseEventArgs e) {
     int i = At(e.Y); tip.Hide(this); var it = It(i); string own = i >= 0 && i < mine.Count ? mine[i][0] : null;
@@ -137,8 +143,8 @@ class Dock : Form {
     }
     if (e.Button != MouseButtons.Left) return;
     if (own != null) { if (Page == null || !Page(device, own)) { if (own == "apps") Start(); else if (own == "files") Process.Start("explorer.exe"); } return; } // the page is not there yet
-    if (it == null) return;
-    else if (it.win == IntPtr.Zero) try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { }
+    if (it == null) { if (i >= 0) { wide = true; gone = 0; over = -1; Draw(); } return; }
+    if (it.win == IntPtr.Zero) try { Process.Start(it.link); } catch (System.ComponentModel.Win32Exception) { }
     else if (it.win == GetForegroundWindow()) Wins.Min(it.win); else Wins.Show(it.win);
   }
 }

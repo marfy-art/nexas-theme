@@ -342,7 +342,7 @@ input[type=time]{height:40px;border:0;border-radius:99px;background:var(--pane2)
 .fi{display:grid;justify-items:center;gap:7px;padding:12px 6px 10px;border-radius:20px;font-size:13px;text-align:center;line-height:1.25}.fi:hover{background:var(--pane2)}.fi.sel{background:var(--pane3)}.fi .nmx{max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .th{width:54px;height:42px;border-radius:12px;background-size:cover;background-position:center;border:2px solid var(--pill)}
 .fi input{height:30px!important;padding:0 8px!important;font-size:13px!important;text-align:center;border-radius:10px!important;background:var(--pill)!important;color:var(--pillink)}
-#icons{position:fixed;left:96px;bottom:44px;display:flex;gap:4px;max-width:calc(var(--vw,100vw) - 520px);flex-wrap:wrap-reverse;align-items:flex-end;color:var(--clock,var(--ink));transition:opacity .25s}#icons .fi{width:92px}[data-panel] #icons{opacity:0;visibility:hidden}
+#icons{position:fixed;left:96px;bottom:44px;display:flex;gap:4px;max-width:calc(var(--vw,100vw) - 520px);flex-wrap:wrap-reverse;align-items:flex-end;color:var(--clock,var(--ink));transition:opacity .25s}.bar #icons{left:76px}#icons .fi{width:92px}[data-panel] #icons{opacity:0;visibility:hidden}
 .boxy{background:var(--pane2);border-radius:22px;padding:16px 18px}.lst{display:grid;gap:7px;align-content:start}
 .ro{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 15px;border-radius:18px;background:var(--pane2)}button.ro:hover,.ro.on{background:var(--pane3)}
 .tw{width:46px;height:27px;border-radius:99px;background:var(--hair);position:relative;flex:none;transition:background .2s}.tw::after{content:"";position:absolute;left:3px;top:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .35s var(--spring)}[aria-checked=true]>.tw,[aria-checked=true].tw{background:var(--pop)}[aria-checked=true]>.tw::after{transform:translateX(19px)}[data-mode=dark] [aria-checked=true]>.tw{background:var(--pop)}[data-mode=dark] [aria-checked=true]>.tw::after{background:#15191c}
@@ -749,7 +749,7 @@ function open(id){
   closeDrawer();if(over)overview(false);
   for(const k of['share','launch','look'])if(k!==id)win(k)?.remove();
   if(id==='share'&&THEME&&N&&!N.on)api('start'); // sharing, and with it the laptop's own Wi-Fi, only runs when it is wanted
-  let w=win(id);if(!w){w=mk(id,TITLE[id]);draw(id);const l=innerWidth>700?60:0;place(w,l+(iw()-l-w.offsetWidth)/2,Math.max(68,(ih()-w.offsetHeight)/2))}
+  let w=win(id);if(!w){w=mk(id,TITLE[id]);draw(id);const l=innerWidth>700?BAR?48:60:0;place(w,l+(iw()-l-w.offsetWidth)/2,Math.max(68,(ih()-w.offsetHeight)/2))}
   front(w);big=false;rail();isle();
 }
 let wd=null;
@@ -937,7 +937,7 @@ function pin(){const b=seenKeys().filter(k=>k!=='isle'&&!PL()[k]).map(k=>[k,box(
 function newcomers(){ // things that appear after the layout was fixed get a free spot
   if(!Object.keys(PL()).length)return;let any=false;
   for(const k of seenKeys())if(k!=='isle'&&!PL()[k]){const b=box(k),o=seenKeys().filter(x=>x!==k&&(PL()[x]||x==='isle')).map(box),free=(x,y)=>x>=0&&y>=0&&x+b.w<=iw()&&y+b.h<=ih()&&!o.some(r=>hit({...b,x,y},r,6));let at=[b.x,b.y];
-    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=roomy()?96:16;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
+    if(!free(...at))out:for(let y=ih()-b.h-44;y>=64;y-=20)for(let x=roomy()?BAR?76:96:16;x+b.w<=iw()-16;x+=20)if(free(x,y)){at=[x,y];break out}
     setBox(k,...at,b);any=true}
   if(any){save();arrange()}}
 const note1=()=>{past.push(JSON.stringify([S.pos,S.hid,S.isle,S.icons,S.pos2]));if(past.length>40)past.shift()};
@@ -1059,7 +1059,7 @@ const art=(i,s)=>`<svg class="art" width="${s}" height="${s}" viewBox="0 0 40 40
 
 /* ---------- windows: size, snap, minimise, overview ---------- */
 const SZ={files:[760,470],browser:[840,540],mail:[780,480],chat:[640,460],notes:[620,430],photos:[720,480],video:[660,460],calendar:[720,470],calc:[310,440],design:[720,500],code:[700,460],settings:[800,540],tasks:[620,440],clip:[430,420],music:[440,476]};
-const area=()=>{const wide=innerWidth>700,top=!S.isle||S.isle.y<60?64:14;return{x:wide?92:10,y:top,w:iw()-(wide?106:20),h:ih()-top-(wide?THEME&&!BAR?78:14:84)}};
+const area=()=>{const wide=innerWidth>700,top=!S.isle||S.isle.y<60?64:14;return{x:wide?BAR?72:92:10,y:top,w:iw()-(wide?BAR?86:106:20),h:ih()-top-(wide?THEME&&!BAR?78:14:84)}};
 const rect=(w,r)=>Object.assign(w.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
 const half=(k,a=area())=>k==='l'?{...a,w:a.w/2-5}:k==='r'?{...a,x:a.x+a.w/2+5,w:a.w/2-5}:{x:0,y:0,w:iw(),h:ih()};
 function snap(w,k){if(!w||!w.classList.contains('app'))return;w.classList.add('anim');setTimeout(()=>w.classList.remove('anim'),420);
@@ -1104,7 +1104,7 @@ const drawer=()=>$('#drawer');
 function closeDrawer(){drawer()?.remove();rail()}
 function openDrawer(){if(drawer()){closeDrawer();return}if(over)overview(false);big=false;isle();for(const k of['share','launch','look'])win(k)?.remove();
   const d=document.createElement('section');d.id='drawer';d.className='glass';d.setAttribute('aria-label','All apps');
-  d.innerHTML=`<div class="find">${gi('find')}<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files, settings, or type 12*4" aria-label="Search"></div><div id="dres"></div><footer><button class="ib" data-do="app" data-v="settings">${gi('gear')}Settings</button>${THEME?'':`<button class="ib" data-do="overview">${gi('wins')}Open windows</button><span class="grow"></span><button class="ib" data-do="lock">${gi('lock')}Lock</button><button class="ib" data-do="power">${gi('power')}Power</button>`}</footer>`;
+  d.innerHTML=`<div class="find">${gi('find')}<input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search apps, files, settings, or type 12*4" aria-label="Search"></div><div id="dres"></div><footer><button class="ib" data-do="app" data-v="settings">${gi('gear')}Settings</button>${THEME?`<button class="ib" data-do="win" data-v="launch">${icon('launch',20)}One click open</button><button class="ib" data-do="win" data-v="look">${icon('look',20)}Colour, wallpaper, clock</button>`:`<button class="ib" data-do="overview">${gi('wins')}Open windows</button><span class="grow"></span><button class="ib" data-do="lock">${gi('lock')}Lock</button><button class="ib" data-do="power">${gi('power')}Power</button>`}</footer>`;
   document.body.append(d);search('');rail();$('#q').focus()}
 function search(q){
   const box=$('#dres');q=q.trim();hi=0;hits=[];
