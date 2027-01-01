@@ -45,10 +45,10 @@ Browser-e namuna, ar Android app-er bhitore asol launcher (`android/`, `Home.jav
 - [ ] Ei Java kaj gulo (Photos, Open, Try again, link khola, Auto mode, camera-r jayga, mukh khoja, lock screen) asol phone-e dekha (build hoyeche, v2.4)
 - [x] Duita APK-r build: phone page-er ta notification chhara, `android/nexus-full.apk` notification shoho, USB diye install (`android/install-usb.bat`)
 - [x] Duita notun APK (v2.3) Mac-e build kora. Notun key: purono app age uninstall korte hobe, porer shob build-e ei key lagbe
+- [x] v2.6: home-e app-er folder, 9 ta porjonto page, dhore tene app sorano, chhoto phone-e app lukano bondho
 - [x] v2.5: manush nije nije alada hoy (chhoto model, phone-er bhitorei), phone-er asol widget (home ar widget page), clock-er 6 ta font, app dhore rakhle tar shortcut
 - [x] v2.4 asol phone-e install hoyeche; full APK-ta Play Protect block koreche
-- [ ] v2.5 asol phone-e dekha: widget jog kora, bodlano, tar upor diye tana
-- [ ] Home-e app-er folder ar ekta-r beshi page
+- [ ] v2.6 asol phone-e dekha: folder ar page tana, widget jog kora, bodlano, tar upor diye tana
 - [ ] Customer-er jonno notification: Play Store, ba Play Protect-e appeal
 - [ ] Asol phone-e launcher test: Home button, back, notification, icon, speed
 
