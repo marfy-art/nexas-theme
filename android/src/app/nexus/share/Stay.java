@@ -26,7 +26,7 @@ public class Stay extends Service {
   }
   @Override public IBinder onBind(Intent i) { return null; }
   @Override public void onCreate() {
-    NotificationManager m = getSystemService(NotificationManager.class); m.createNotificationChannel(new NotificationChannel("link", "Connected to the laptop", NotificationManager.IMPORTANCE_LOW));
+    NotificationManager m = getSystemService(NotificationManager.class); m.createNotificationChannel(new NotificationChannel("link", "Connected", NotificationManager.IMPORTANCE_LOW));
     startForeground(1, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
     cpu = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nexus:send"); cpu.setReferenceCounted(false);
     wifi = getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "nexus:send"); wifi.setReferenceCounted(false);
@@ -42,7 +42,7 @@ public class Stay extends Service {
   }
   private Notification note() {
     Link l = Link.get(this); int p = l.percent(); PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Main.class), PendingIntent.FLAG_IMMUTABLE);
-    Notification.Builder b = new Notification.Builder(this, "link").setSmallIcon(R.drawable.note).setContentTitle(l.state == Link.State.LOST ? "Connection lost. Trying again" : p >= 0 ? "Sending to the laptop" : "Connected to the laptop").setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setColor(0xff1f5a76);
+    Notification.Builder b = new Notification.Builder(this, "link").setSmallIcon(R.drawable.note).setContentTitle(l.state == Link.State.LOST ? "Connection lost. Trying again" : l.peer() ? p >= 0 ? "Sharing with the other phone" : "Connected to the other phone" : p >= 0 ? "Sending to the laptop" : "Connected to the laptop").setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setColor(0xff1f5a76);
     if (p >= 0) b.setProgress(100, p, false).setContentText(p + "%"); return b.build();
   }
   @Override public int onStartCommand(Intent i, int f, int id) { return START_NOT_STICKY; }

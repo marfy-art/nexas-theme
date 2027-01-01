@@ -137,6 +137,10 @@ Eta asol, namuna na.
 ### 3. File share
 
 - [x] Puro folder pathano: phone theke folder hishebe, laptop theke ekta .zip
+- [x] Phone theke laptop-er C, D, E drive: laptop-e Allow korar por folder khola, file save kora, khola folder-e file pathano
+- [x] Laptop theke phone-er file: Files page-e phone ashe, file jekhane iccha copy, drag ba save kora jay (phone-e on korte hoy, kichu delete hoy na)
+- [x] Phone theke phone: ek phone code dekhay, onno ta scan kore ba gaye lagay (NFC). Router ba internet lage na
+- [ ] Asol phone diye dekha: NFC, Wi-Fi Direct, All files access
 - [x] File pathe encrypt kora: code scan korle. PIN diye router-er moddhe gele encrypt hoy na
 
 ### 4. Prototype

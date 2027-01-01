@@ -21,7 +21,9 @@ public class QrTest {
     System.out.println("read " + read + " of " + total + ", average " + ms / total + " ms, slowest " + worst + " ms, of 9 each:" + each);
     if (read < total * .97) fails++;
     byte[] none = new byte[1280 * 720]; rnd.nextBytes(none); check(Qr.read(none, 1280, 720, 1280) == null, "noise is not a code"); check(Qr.read(new byte[1280 * 720], 1280, 720, 1280) == null, "black is not a code");
-    check(Arrays.equals(Qr.wifi("WIFI:T:WPA;S:Test\\; Wi-Fi;P:secret\\:12;;"), new String[] {"Test; Wi-Fi", "secret:12"}), "Wi-Fi text"); check(Qr.wifi("http://x") == null, "web address is not Wi-Fi");
+    check(Arrays.equals(Qr.wifi("WIFI:T:WPA;S:Test\\; Wi-Fi;P:secret\\:12;;"), new String[] {"Test; Wi-Fi", "secret:12", ""}), "Wi-Fi text");
+    String two = Qr.code("DIRECT-ab;NEXUS", "k7:ab\\cdefgh23", "8790/abcdefghijklmnopqrstuv/192.168.49.1"); check(Arrays.equals(Qr.wifi(two), new String[] {"DIRECT-ab;NEXUS", "k7:ab\\cdefgh23", "8790/abcdefghijklmnopqrstuv/192.168.49.1"}), "code of a phone"); check(Qr.wifi("WIFI:S:a;P:b;N:80/evil;;") == null, "a broken code of a phone is refused");
+    for (String l : lines) { String[] p = l.split("\t"), w = p[1].split(","); if (w.length < 25) continue; StringBuilder b = new StringBuilder(); for (boolean[] r : Qr.make(new String(Base64.getDecoder().decode(p[0]), StandardCharsets.UTF_8))) { if (b.length() > 0) b.append(','); for (boolean x : r) b.append(x ? 1 : 0); } check(b.toString().equals(p[1]), "drawn like qr.mjs, size " + w.length); } check(Qr.wifi("http://x") == null, "web address is not Wi-Fi");
     System.out.println(fails == 0 ? "ALL OK" : fails + " FAILED"); System.exit(fails == 0 ? 0 : 1);
   }
   static void check(boolean ok, String what) { if (!ok) { fails++; System.out.println("FAILED: " + what); } }

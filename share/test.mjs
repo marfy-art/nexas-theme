@@ -293,6 +293,39 @@ test('through a router: locked with the key from the code', async () => {
   for (const at of [0, 4 << 20]) { const u = `/f/${f.id}?at=${at}`; got.push(seal.open(key, Buffer.from(await (await fetch(P + u, { headers: { cookie: nx } })).arrayBuffer()), 'answer GET ' + u)) }
   assert.ok(Buffer.concat(got).equals(buf)); await desk('unshare', { id: f.id })
 })
+test('the drives on the phone: only after a yes, only on a locked line, files into any folder', async () => {
+  const seal = await import('./seal.mjs'), docs = path.join(DIR, 'home', 'Documents'), salt = crypto.randomBytes(12), key = seal.part(MASTER, salt), proof = seal.part(MASTER, seal.TOKEN).subarray(0, 16).toString('base64url')
+  await pair('plain'); assert.equal((await ph('/api/box', { method: 'POST', body: '{"do":"ask"}' })).status, 403, 'not with a PIN')
+  const nx = (await fetch(P + '/api/join', { method: 'POST', body: JSON.stringify({ token: proof, salt: salt.toString('base64url'), client: 'drives' }) })).headers.get('set-cookie').split(';')[0]; for (const d of (await state()).devs) if (d.status === 'wait') await desk('allow', { id: d.id })
+  const call = async (url, method, data) => { const aad = method + ' ' + url, r = await fetch(P + url, { method, headers: { cookie: nx }, body: seal.close(key, Buffer.isBuffer(data) ? data : JSON.stringify(data), aad) }), j = await r.json(); return j.x ? JSON.parse(seal.open(key, Buffer.from(j.x, 'base64url'), 'answer ' + aad)) : { code: r.status, ...j } }, box = b => call('/api/box', 'POST', b)
+  assert.equal((await box({ do: 'home' })).code, 403); assert.equal((await box({ do: 'ask' })).box, 'wait'); const dev = (await state()).devs.find(d => d.box === 'wait'); assert.ok(dev)
+  await desk('box', { id: dev.id, ok: false }); assert.equal((await box({ do: 'home' })).code, 403); await box({ do: 'ask' }); await desk('box', { id: dev.id, ok: true })
+  const home = await box({ do: 'home' }); assert.equal(home.drives.length, 2); const d = home.places.find(p => p.key === 'docs'); fs.mkdirSync(path.join(docs, 'Put'), { recursive: true }); fs.writeFileSync(path.join(docs, 'take.txt'), 'take me')
+  for (const id of ['docs', 'e0000000000000000', '..', '']) assert.equal((await box({ do: 'dir', id })).code, 404, id)
+  const l = await box({ do: 'dir', id: d.id }), f = l.items.find(i => i.name === 'take.txt'), put = l.items.find(i => i.name === 'Put'); assert.ok(!JSON.stringify([home, l]).includes('nexus-test-'), 'no path is told')
+  const u = `/f/${f.id}?at=0`, r = await fetch(P + u, { headers: { cookie: nx } }); assert.equal(seal.open(key, Buffer.from(await r.arrayBuffer()), 'answer GET ' + u).toString(), 'take me'); assert.equal((await ph('/f/' + f.id)).status, 404, 'another phone cannot')
+  const up = await call('/api/up', 'POST', { name: 'mine.txt', size: 4, mtime: 1, job: 'd1', to: put.id }); assert.ok((await call(`/api/up/${up.id}?at=0&crc=0`, 'PUT', Buffer.from('mine'))).done); assert.equal(fs.readFileSync(path.join(docs, 'Put', 'mine.txt'), 'utf8'), 'mine')
+  assert.equal((await call('/api/up', 'POST', { name: 'x', size: 1, job: 'd2', to: 'e0000000000000000' })).code, 410)
+  await desk('box', { id: dev.id, ok: false }); assert.equal((await fetch(P + u, { headers: { cookie: nx } })).status, 404, 'closed again')
+})
+test('the files of a phone on the laptop', async () => {
+  await pair('far'); const post = (p, b) => ph(p, { method: 'POST', body: JSON.stringify(b || {}) }), get = async u => (await fetch(D + '/api/' + u)).json(), file = async b => { const r = await desk('file', b); return { code: r.status, ...await r.json() } }, docs = path.join(DIR, 'home', 'Documents'); let on = true, orders = []
+  assert.equal((await get('places')).phones.length, 0); await post('/api/far', { on: true, name: 'My <b>phone</b>' })
+  const disk = { '': { crumbs: [], items: [{ id: 's0', name: 'Phone storage', folder: true }] }, s0: { crumbs: [{ id: 's0', name: 'Phone storage' }], items: [{ id: 'a1', name: 'DCIM', folder: true }, { id: 'a2', name: 'x.jpg', size: 3, at: 5 }] } }
+  const phone = (async () => { while (on) { const q = await (await post('/api/far/next')).json(); if (!q.do) continue
+    if (q.do === 'pic') { await ph('/api/far/tell?n=' + q.n, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: Buffer.from([255, 216, 1]) }); continue }
+    if (q.do === 'send' || q.do === 'fetch') orders.push(q); await post('/api/far/tell?n=' + q.n, q.do === 'list' ? disk[q.id] || { error: 'gone' } : q.do === 'mkdir' ? { id: 'n1', name: 'New folder' } : q.do === 'rename' ? { error: 'name' } : {}) } })()
+  const p = (await get('places')).phones[0], top = await get('dir?id=' + p.id), s0 = top.items[0], l = await get('dir?id=' + s0.id), pic = l.items.find(i => i.name === 'x.jpg'); assert.equal(top.root, true); assert.deepEqual(l.crumbs.map(c => c.name), ['My <b>phone</b>', 'Phone storage']); assert.equal(l.up, p.id); assert.ok(!JSON.stringify(l).includes('"a2"'))
+  assert.equal((await fetch(D + '/api/thumb?id=' + pic.id)).headers.get('content-type'), 'image/jpeg'); assert.equal((await get('dir?id=q0000000000000000')).error, 'gone')
+  assert.ok((await file({ do: 'drop', ids: [pic.id], dir: 'docs' })).far); const o = orders.pop(); assert.deepEqual(o.ids, ['a2'])
+  const up = await (await post('/api/up', { name: 'x.jpg', size: 3, mtime: 1, job: 'f1', to: o.to })).json(), b = Buffer.from('abc'); assert.equal((await ph(`/api/up/${up.id}?at=0&crc=${zlib.crc32(b)}`, { method: 'PUT', body: b })).status, 200); assert.equal(fs.readFileSync(path.join(docs, 'x.jpg'), 'utf8'), 'abc', 'saved in the folder that was picked')
+  await file({ do: 'copy', ids: [pic.id] }); assert.ok((await file({ do: 'paste', dir: 'pics' })).far); assert.notEqual(orders.pop().to, o.to)
+  fs.mkdirSync(path.join(docs, 'Trip', 'in'), { recursive: true }); fs.writeFileSync(path.join(docs, 'Trip', 'in', 'z.txt'), 'zzz'); const trip = (await get('dir?id=docs')).items.find(i => i.name === 'Trip'); assert.ok((await file({ do: 'drop', ids: [trip.id], dir: s0.id })).far)
+  const g = orders.pop(); assert.equal(g.to, 's0'); assert.equal(g.files[0].dir, 'Trip/in'); assert.equal(await (await ph('/f/' + g.files[0].id)).text(), 'zzz')
+  for (const what of ['delete', 'purge', 'cut', 'zip', 'path']) assert.equal((await file({ do: what, ids: [pic.id] })).code, 409, what); assert.equal((await file({ do: 'drop', ids: [trip.id], dir: p.id })).code, 409); assert.equal((await file({ do: 'drop', ids: [trip.id, pic.id], dir: 'docs' })).code, 409)
+  assert.ok((await file({ do: 'newdir', dir: s0.id })).id); assert.equal((await file({ do: 'rename', ids: [pic.id], name: 'y.jpg' })).code, 409); assert.equal((await file({ do: 'rename', ids: [pic.id], name: '../y' })).code, 409)
+  on = false; await post('/api/far', { on: false }); await phone; assert.equal((await get('dir?id=' + s0.id)).error, 'gone'); assert.equal((await get('places')).phones.length, 0)
+})
 test('stop closes the phone side', async () => {
   await desk('stop'); await assert.rejects(fetch(P + '/')); assert.equal((await state()).on, false)
   await desk('start'); assert.equal((await fetch(P + '/')).status, 200); assert.equal((await ph('/api/ping', { method: 'POST' })).status, 401)

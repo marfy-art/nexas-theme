@@ -8,6 +8,21 @@ Next time it joins the same laptop without a scan.
 - **Signing key:** made on the first build in `~/.nexus-android`. It is not in the project. Keep a copy: without it, people must uninstall the app before a new version.
 - **Tests:** `node android/test/send.mjs` runs the real sending code against a real server over a line that keeps breaking. `QrTest` reads codes from simulated camera pictures.
 
+`node android/test/near.mjs` runs phone to phone over a breaking line, the NFC code, and the files of a phone against the real laptop server. The Wi-Fi itself, NFC and the questions Android asks need real phones.
+
+## Phone to phone
+
+One phone presses **Receive from a phone** and shows a code. The other scans it, or the two are held back to back (NFC). Both can then send. No laptop, router or internet is used.
+
+- `Host` makes a small Wi-Fi of its own: Wi-Fi Direct on 5 GHz, then any band, then Android's local hotspot. `Serve` answers on it with the same language as `share/server.mjs`, so `Link` and the page work unchanged. The code is good for one phone, and only while sharing is open.
+- `Card` makes the phone act like an NFC sticker with that code while it is shown. Phones without NFC use the code.
+- Files can also come from the Share button of any app: pick NEXUS Share, then scan or touch.
+- Android asks for "Nearby devices", or Location on Android 12 and older, because it wants that before a phone makes a Wi-Fi.
+
+## Files of the phone on the laptop
+
+Off until the user turns on **This phone on the laptop** under Drives. Android then asks for access to all files. `Far` keeps asking the laptop what it wants to see, so the phone opens no door. It lists, shows pictures, sends, saves, makes folders and renames. It never deletes. `Store` decides where files are saved: Download/NEXUS, a folder the user picked, or the folder open on the laptop.
+
 ## Home screen
 
 The same app is also a home screen (launcher): open **NEXUS**, press **Use NEXUS**, and Android asks which home app to use. **NEXUS Share** opens file sharing directly.

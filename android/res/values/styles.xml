@@ -15,5 +15,6 @@
     <item name="android:enforceNavigationBarContrast">false</item>
     <item name="android:windowDrawsSystemBarBackgrounds">true</item>
   </style>
+  <string name="card">Touch to share with NEXUS</string>
   <color name="home">#1D3A48</color>
 </resources>

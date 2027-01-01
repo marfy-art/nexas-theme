@@ -36,6 +36,7 @@ Files from the phone go to `Downloads/NEXUS`. Press **Change** in the Share wind
 
 - Each start makes a new link and PIN. The PIN changes after 5 wrong tries
 - No phone gets in until you press Allow. You can remove a phone at any time
+- **The drives:** a phone sees C, D, E only after a second Allow on the laptop, and only when the line is locked (code scanned, or the laptop's own Wi-Fi). It can look, take and put files. It cannot change or delete them. Settings of one connection are gone when sharing stops
 - The laptop page works only on the laptop itself
 - Sharing stops after 30 quiet minutes
 - **Encrypted when you scan the code.** On the laptop's own Wi-Fi the Wi-Fi password does it. Through a router the code carries a key, and files, names and texts are locked with it (ChaCha20-Poly1305)

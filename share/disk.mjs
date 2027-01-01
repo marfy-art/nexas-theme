@@ -1,4 +1,4 @@
-// The Files page: folders, drives, search and the Recycle Bin. Only for the laptop itself, phones never get here.
+// The Files page: folders, drives, search and the Recycle Bin. For the laptop itself. A phone only gets the lists, after a yes on the laptop, and only on a locked line (drives() in server.mjs).
 // The page never names a path. It gets a number for everything it was shown, and only these numbers are understood.
 import { createHash, randomBytes } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
@@ -40,6 +40,7 @@ async function find(id, inbox) { // the folder behind a number, or behind one of
   return seen.get(id)?.file
 }
 export const folderOf = find
+export const clip = () => disk('clip')
 const SYS = /^(desktop\.ini|thumbs\.db|ntuser\..*|\$.*|system volume information|pagefile\.sys|hiberfil\.sys|swapfile\.sys|dumpstack\.log.*)$|^~(\$|nexus-)/i // never shown, also not with "hidden files" on
 const SKIP = /^(desktop\.ini|thumbs\.db|ntuser\..*|\$.*|system volume information|pagefile\.sys|hiberfil\.sys|swapfile\.sys|dumpstack\.log.*)$|^[.~]/i
 export const PICS = /\.(jpe?g|jfif|png|gif|webp|bmp|tiff?|heic|avif|svg|psd|psb|ai|eps|pdf|mp4|mov|mkv|webm|avi)$/i

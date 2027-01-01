@@ -227,17 +227,51 @@ public final class Qr {
     return true;
   }
 
-  /** Name and password from "WIFI:T:WPA;S:name;P:password;;", or null when it is another kind of code. */
+  /** Draws a code, the same way as share/qr.mjs. */
+  public static boolean[][] make(String text) {
+    byte[] in = text.getBytes(StandardCharsets.UTF_8); int v = 2; while (v < 7 && VER[v][0] * VER[v][2] - 2 < in.length) v++; if (v > 6) throw new IllegalArgumentException("too long");
+    int per = VER[v][0], ec = VER[v][1], blocks = VER[v][2], cap = per * blocks, n = 17 + 4 * v; int[] d = new int[cap]; d[0] = 0x40 | in.length >> 4; int k = (in.length & 15) << 4;
+    for (int i = 0; i < in.length; i++) { d[i + 1] = k | (in[i] & 255) >> 4; k = (in[i] & 15) << 4; } d[in.length + 1] = k; for (int i = in.length + 2, j = 0; i < cap; i++, j++) d[i] = j % 2 == 1 ? 17 : 236;
+    int[] gen = {1}; for (int i = 0; i < ec; i++) { int[] g = new int[gen.length + 1]; for (int j = 0; j < gen.length; j++) { g[j] ^= gen[j]; g[j + 1] ^= mul(gen[j], EXP[i]); } gen = g; }
+    int[] all = new int[(per + ec) * blocks]; for (int b = 0; b < blocks; b++) { int[] r = Arrays.copyOf(Arrays.copyOfRange(d, b * per, (b + 1) * per), per + ec); for (int i = 0; i < per; i++) { all[i * blocks + b] = d[b * per + i]; int f = r[i]; if (f != 0) for (int j = 0; j < gen.length; j++) r[i + j] ^= mul(gen[j], f); } for (int i = 0; i < ec; i++) all[(per + i) * blocks + b] = r[per + i]; }
+    boolean[][] base = new boolean[n][n], set = new boolean[n][n];
+    for (int[] o : new int[][] {{0, 0}, {0, n - 7}, {n - 7, 0}}) for (int r = -1; r < 8; r++) for (int c = -1; c < 8; c++) { int y = o[0] + r, x = o[1] + c; if (y < 0 || x < 0 || y >= n || x >= n) continue; int ring = Math.max(Math.abs(r - 3), Math.abs(c - 3)); set[y][x] = true; base[y][x] = ring != 2 && ring != 4; }
+    for (int i = 8; i < n - 8; i++) { base[6][i] = base[i][6] = i % 2 == 0; set[6][i] = set[i][6] = true; }
+    for (int r = -2; r < 3; r++) for (int c = -2; c < 3; c++) { base[n - 7 + r][n - 7 + c] = Math.max(Math.abs(r), Math.abs(c)) != 1; set[n - 7 + r][n - 7 + c] = true; }
+    format(set, 0, true); boolean[][] best = null; int low = Integer.MAX_VALUE;
+    for (int mask = 0; mask < 8; mask++) {
+      boolean[][] m = new boolean[n][]; for (int r = 0; r < n; r++) m[r] = base[r].clone(); int i = 0; boolean up = true;
+      for (int c = n - 1; c > 0; c -= 2) { if (c == 6) c--; for (int j = 0; j < n; j++) { int r = up ? n - 1 - j : j; for (int x = c; x >= c - 1; x--) if (!set[r][x]) { boolean bit = i < all.length * 8 && (all[i / 8] >> (7 - i % 8) & 1) == 1; i++; m[r][x] = bit != flip(mask, r, x); } } up = !up; }
+      format(m, mask, false); int p = ugly(m); if (p < low) { low = p; best = m; }
+    }
+    return best;
+  }
+  private static boolean flip(int k, int r, int c) { switch (k) { case 0: return (r + c) % 2 == 0; case 1: return r % 2 == 0; case 2: return c % 3 == 0; case 3: return (r + c) % 3 == 0; case 4: return ((r >> 1) + c / 3) % 2 == 0; case 5: return r * c % 2 + r * c % 3 == 0; case 6: return (r * c % 2 + r * c % 3) % 2 == 0; default: return ((r + c) % 2 + r * c % 3) % 2 == 0; } }
+  private static void format(boolean[][] m, int mask, boolean all) {
+    int n = m.length, rem = mask; for (int i = 0; i < 10; i++) rem = rem << 1 ^ (rem >> 9) * 0x537; int f = (mask << 10 | rem) ^ 0x5412;
+    for (int i = 0; i < 15; i++) { boolean b = all || (f >> i & 1) == 1; if (i < 6) m[i][8] = b; else if (i < 8) m[i + 1][8] = b; else m[n - 15 + i][8] = b; if (i < 8) m[8][n - 1 - i] = b; else if (i == 8) m[8][7] = b; else m[8][14 - i] = b; } m[n - 8][8] = true;
+  }
+  private static int ugly(boolean[][] m) {
+    int n = m.length, p = 0, dark = 0;
+    for (int w = 0; w < 2; w++) for (int a = 0; a < n; a++) { int run = 1, last = 0; for (int i = 0; i <= n; i++) { boolean b = i < n && (w == 0 ? m[a][i] : m[i][a]); if (i > 0) { if (i < n && b == (w == 0 ? m[a][i - 1] : m[i - 1][a])) run++; else { if (run >= 5) p += run - 2; run = 1; } } if (i < n) { last = (last << 1 | (b ? 1 : 0)) & 0x7ff; if (i >= 10 && (last == 0x5d0 || last == 0x5d)) p += 40; } } }
+    for (int r = 0; r < n; r++) for (int c = 0; c < n; c++) { if (m[r][c]) dark++; if (r > 0 && c > 0 && m[r][c] == m[r - 1][c] && m[r][c] == m[r][c - 1] && m[r][c] == m[r - 1][c - 1]) p += 3; }
+    return p + (int) (Math.abs(dark * 100.0 / (n * n) - 50) / 5) * 10;
+  }
+
+  /** The code one phone shows to another: like a Wi-Fi code, with the door of NEXUS in it. */
+  public static String code(String name, String pass, String more) { return "WIFI:T:WPA;S:" + name.replaceAll("([\\\\;,:\"])", "\\\\$1") + ";P:" + pass.replaceAll("([\\\\;,:\"])", "\\\\$1") + ";N:" + more + ";;"; }
+  /** Name and password from "WIFI:T:WPA;S:name;P:password;;", or null when it is another kind of code. The third is empty, or what another phone added: port/token/address. */
   public static String[] wifi(String s) {
     if (s == null || !s.startsWith("WIFI:")) return null;
-    String name = null, pass = null; StringBuilder b = new StringBuilder(); String key = null;
+    String name = null, pass = null, more = ""; StringBuilder b = new StringBuilder(); String key = null;
     for (int i = 5; i < s.length(); i++) {
       char c = s.charAt(i);
       if (c == '\\' && i + 1 < s.length()) b.append(s.charAt(++i));
       else if (c == ':' && key == null) { key = b.toString(); b.setLength(0); }
-      else if (c == ';') { if ("S".equals(key)) name = b.toString(); else if ("P".equals(key)) pass = b.toString(); key = null; b.setLength(0); }
+      else if (c == ';') { if ("S".equals(key)) name = b.toString(); else if ("P".equals(key)) pass = b.toString(); else if ("N".equals(key)) more = b.toString(); key = null; b.setLength(0); }
       else b.append(c);
     }
-    return name == null || name.isEmpty() || pass == null ? null : new String[] {name, pass};
+    if (!more.isEmpty() && !more.matches("\\d{2,5}/[\\w-]{22}(/\\d{1,3}(\\.\\d{1,3}){3})?")) return null;
+    return name == null || name.isEmpty() || pass == null ? null : new String[] {name, pass, more};
   }
 }

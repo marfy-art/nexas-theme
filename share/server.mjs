@@ -18,6 +18,7 @@ import * as disk from './disk.mjs'
 import { apps, canApps, desktopDirs, desktopDo, desktopItems, fileOf, openApp, openItem, openPlace, openSite, picture } from './apps.mjs'
 import { blue, blueDo, join, nets, pc, pcDo } from './pc.mjs'
 import { hotspot, joined, wifiText, WHY } from './hotspot.mjs'
+import * as far from './far.mjs'
 import * as seal from './seal.mjs'
 import { cleanDir, cleanName, pickAddresses, parseRange, phoneName } from './util.mjs'
 
@@ -49,17 +50,19 @@ const online = d => Date.now() - d.seen < 14e3
 const link = () => (S.on && S.ip ? `http://${S.ip}:${S.port}` : '')
 // Through a router the code also carries a key, and everything is locked with it. The laptop's own Wi-Fi is already locked by its password, so there it stays at full speed.
 const onOwn = ip => !!H.ip && String(ip).replace('::ffff:', '').startsWith(H.ip.replace(/\d+$/, ''))
+const safe = d => !!d.key || onOwn(d.addr) // locked with a key, or on the laptop's own Wi-Fi: only then the drives can be opened
 const secret = () => (S.ip === H.ip ? S.token : S.key.toString('base64url'))
 const deskView = () => ({
   page: S.page, on: S.on, ip: S.ip, ips: S.ips, port: S.port, pin: S.pin, folder: INBOX, note: S.note,
   hotspot: { can: H.can, allow: H.allow, state: H.state, ip: H.ip, why: H.why, joined: H.joined, ...(H.state === 'on' && { ssid: H.ssid, pass: H.pass, qr: H.qr }) }, qr: S.on && S.ip ? qrSvg(`${link()}/#${secret()}`) : '',
-  devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d), safe: !!d.key || onOwn(d.addr) })),
+  devs: [...S.devs.values()].filter(d => d.status === 'ok' || (d.status === 'wait' && online(d))).map(d => ({ id: d.id, name: d.name, status: d.status, code: d.code, online: online(d), safe: safe(d), box: d.box || '', far: !!d.far })),
   out: S.out.map(({ id, name, size }) => ({ id, name, size })),
   items: S.items.slice(-60).map(({ id, dir, kind, name, text, size, live, speed, state, dev, quiet, saved }) => ({ pic: !!saved && PIC.test(name) && size < 40e6, id, dir, kind, name, text, size, live, speed, dev, state: state === 'active' && quiet >= 5 ? 'paused' : state })),
 })
 const phoneView = d => ({
   status: d.status, code: d.code, laptop: d.status === 'ok' ? os.hostname().replace(/\.(local|lan|home)$/i, '') : '',
   out: d.status === 'ok' ? S.out.map(({ id, name, size }) => ({ id, name, size })) : [],
+  box: d.status !== 'ok' ? '' : safe(d) ? d.box || 'ask' : 'open',
   texts: d.status === 'ok' ? S.items.filter(i => i.kind === 'text' && i.dir === 'out').map(({ id, text }) => ({ id, text })) : [],
 })
 const put = (res, data) => res.write(`data: ${JSON.stringify(data)}\n\n`)
@@ -189,7 +192,7 @@ async function body(req, max = 256 << 10) {
   if (!o || typeof o !== 'object') throw new Bad(400, 'Bad request.')
   return o
 }
-const PAGES = { 'seal.js': 'text/javascript', 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'common.js': 'text/javascript', 'zip.js': 'text/javascript' }
+const PAGES = { 'seal.js': 'text/javascript', 'phone.html': 'text/html', 'desk.html': 'text/html', 'look.css': 'text/css', 'phone.css': 'text/css', 'common.js': 'text/javascript', 'zip.js': 'text/javascript' }
 async function page(res, f) {
   const data = await fsp.readFile(path.join(UI, f))
   res.writeHead(200, { 'content-type': PAGES[f] + '; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" })
@@ -235,15 +238,15 @@ function listen(s, port, host) {
 }
 
 /* ---------- files ---------- */
-async function room(need) {
-  const f = await fsp.statfs(INBOX)
+async function room(need, dir = INBOX) {
+  const f = await fsp.statfs(dir)
   let held = 0
-  for (const u of ups.values()) if (u.item) held += u.size - u.offset
+  for (const u of ups.values()) if (u.item && (dir === INBOX || u.to === dir)) held += u.size - u.offset
   const free = f.bavail * f.bsize - SPARE - held
   if (need > free) throw new Bad(507, `The laptop does not have enough free space for this file.`)
 }
-async function finalPath(name, dir = '') {
-  const to = path.join(INBOX, dir)
+async function finalPath(name, dir = '', base = INBOX) {
+  const to = path.join(base, dir)
   if (dir) await fsp.mkdir(to, { recursive: true }).catch(e => { throw ['EEXIST', 'ENOTDIR'].includes(e.code) ? new Bad(400, 'A file on the laptop has the same name as this folder.') : e })
   const e = path.extname(name), b = name.slice(0, name.length - e.length)
   for (let i = 0; ; i++) {
@@ -272,13 +275,16 @@ async function dropUpload(u, files = true) {
   await u.fh?.close().catch(() => {}); u.fh = null
   if (files) await Promise.all([partFile(u.key), metaFile(u.key)].map(f => fsp.rm(f, { force: true })))
 }
+// Where a file goes that is not for the usual folder: one the laptop asked for, or a folder the phone opened in the drives
+const target = (d, to) => d.drops.get(to)?.dir || (d.box === 'ok' && d.shown.has(to) && disk.known(to)?.file)
 async function openUpload(d, b) {
-  const name = cleanName(b.name), dir = cleanDir(b.dir), size = b.size
+  const name = cleanName(b.name), dir = cleanDir(b.dir), size = b.size, to = b.to ? target(d, String(b.to)) : ''
+  if (b.to && !(to && (await fsp.stat(to).catch(() => null))?.isDirectory())) throw new Bad(410, 'This folder on the laptop is no longer open.')
   if (!Number.isSafeInteger(size) || size < 0) throw new Bad(400, 'Bad file size.')
   const job = d.id + ':' + String(b.job).slice(0, 60)
   if (doneJobs.has(job)) return { done: true, saved: doneJobs.get(job) }
   if (stoppedJobs.has(job)) throw new Bad(410, 'This transfer was stopped on the laptop.')
-  const key = crypto.createHash('sha256').update(JSON.stringify([d.client, String(b.name), size, b.mtime, ...(dir ? [dir] : [])])).digest('hex').slice(0, 40)
+  const key = crypto.createHash('sha256').update(JSON.stringify([d.client, String(b.name), size, b.mtime, ...(dir ? [dir] : []), ...(to ? ['to', to] : [])])).digest('hex').slice(0, 40)
   let u = ups.get(key)
   if (u?.gone) throw new Bad(409, 'Busy, try again.')
   if (u?.item && u.job !== job) { u.item.state = 'paused'; u.item = null }
@@ -286,11 +292,11 @@ async function openUpload(d, b) {
     let offset = 0
     try { const m = JSON.parse(await fsp.readFile(metaFile(key), 'utf8')); if (m.size === size && (await fsp.stat(partFile(key))).size >= m.offset) offset = m.offset } catch {}
     u = ups.get(key)
-    if (!u) { u = { key, name, dir, size, offset, have: [], reqs: new Set(), saving: Promise.resolve() }; ups.set(key, u) }
+    if (!u) { u = { key, name, dir, to, size, offset, have: [], reqs: new Set(), saving: Promise.resolve() }; ups.set(key, u) }
   }
   if (!u.item) {
-    try { await room(size - u.offset) } catch (e) { if (!u.fh) ups.delete(key); throw e }
-    u.job = job; u.dev = d.id
+    try { await room(size - u.offset); if (to) await room(size, to) } catch (e) { if (!u.fh) ups.delete(key); throw e }
+    u.job = job; u.dev = d.id; u.look = !!d.drops.get(b.to)?.look
     u.item = S.items.find(i => i.job === job) || add({ dir: 'in', kind: 'file', name: dir ? dir + '/' + name : name, size, dev: d.name, job })
     u.item.last = u.item.live = liveOf(u)
   }
@@ -306,8 +312,13 @@ const liveOf = u => u.offset + u.have.reduce((n, [a, b]) => n + b - a, 0) + [...
 const finish = u => (u.fin ??= (async () => {
   await u.saving
   await u.fh.sync(); await u.fh.close(); u.fh = null
-  const p = await finalPath(u.name, u.dir)
-  await fsp.rename(partFile(u.key), p); await fsp.chmod(p, 0o644).catch(() => {})
+  const p = await finalPath(u.name, u.dir, u.to || INBOX)
+  try { await fsp.rename(partFile(u.key), p) } catch (e) { // another drive
+    if (e.code !== 'EXDEV') { await fsp.rm(p, { force: true }); throw e }
+    try { await fsp.copyFile(partFile(u.key), p) } catch (x) { await fsp.rm(p, { force: true }); throw x }
+    await fsp.rm(partFile(u.key), { force: true })
+  }
+  if (u.look && SHOW.test(p)) process.env.NEXUS_APPS ? opened.push(p) : openPath(p); await fsp.chmod(p, 0o644).catch(() => {})
   await fsp.rm(metaFile(u.key), { force: true })
   ups.delete(u.key)
   const saved = path.basename(p)
@@ -315,6 +326,7 @@ const finish = u => (u.fin ??= (async () => {
   Object.assign(u.item, { state: 'done', saved: p, live: u.size, name: u.dir ? u.dir + '/' + saved : saved, speed: 0 }); push()
   return saved
 })())
+const SHOW = /\.(jpe?g|png|gif|webp|heic|bmp|pdf|txt|csv|docx?|xlsx?|pptx?|odt|ods|epub|mp4|mov|mkv|webm|avi|3gp|mp3|m4a|wav|flac|ogg|opus|aac)$/i, opened = [] // things that cannot run by themselves
 async function writeChunk(req, d, key, q, aad) {
   let u = ups.get(key)
   if (!u || u.dev !== d.id || !u.item) throw new Bad(410, 'This transfer was stopped on the laptop.')
@@ -413,7 +425,7 @@ async function phone(req, res, url) {
     return json(res, { ok: true })
   }
   if (m === 'GET' && (p === '/' || p === '/phone.html')) return page(res, 'phone.html')
-  if (m === 'GET' && (p === '/look.css' || p === '/common.js' || p === '/seal.js')) return page(res, p.slice(1))
+  if (m === 'GET' && (p === '/phone.css' || p === '/common.js' || p === '/seal.js')) return page(res, p.slice(1))
   if (m === 'GET' && p === '/nexus.apk') { // the phone app, made by android/build.mjs
     const data = await fsp.readFile(path.join(UI, 'nexus.apk')).catch(() => { throw new Bad(404, 'The app is not on this laptop.') })
     res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-length': data.length, 'content-disposition': 'attachment; filename="nexus.apk"' })
@@ -432,7 +444,7 @@ async function phone(req, res, url) {
     const client = String(b.client || id()).slice(0, 60)
     for (const [k, d] of S.devs) if (d.client === client && d.status !== 'ok') S.devs.delete(k)
     if ([...S.devs.values()].filter(d => d.status === 'wait' && online(d)).length >= 5) throw new Bad(429, 'Too many phones are waiting. Try again in a moment.')
-    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', addr: req.socket.remoteAddress, window: inWindow(req), code: digits(2), sse: new Set(), seen: Date.now(), key, used: new Set() }
+    const secret = id(32), d = { id: id(6), client, name: phoneName(req.headers['user-agent']), status: 'wait', addr: req.socket.remoteAddress, window: inWindow(req), code: digits(2), sse: new Set(), seen: Date.now(), key, used: new Set(), shown: new Set(), drops: new Map(), give: new Map(), box: '', far: null }
     S.devs.set(secret, d); S.used = Date.now(); push()
     return json(res, { ok: true }, 200, { 'set-cookie': `nx=${secret}; HttpOnly; SameSite=Lax; Path=/` })
   }
@@ -456,10 +468,82 @@ async function phone(req, res, url) {
   if (up && m === 'PUT') return say(await writeChunk(req, d, up[1], url.searchParams, aad))
   if (up && m === 'DELETE') { if (d.key) await ask(); const u = ups.get(up[1]); if (u?.dev === d.id && !u.fin) { if (u.item) u.item.state = 'stopped'; await dropUpload(u); push() } return json(res, { ok: true }) }
   if (p === '/api/text' && m === 'POST') { const t = String((await ask()).text || '').slice(0, 1e5); if (!t.trim()) throw new Bad(400, 'Nothing to send.'); add({ dir: 'in', kind: 'text', text: t, dev: d.name, state: 'done' }); push(); return json(res, { ok: true }) }
-  const f = /^\/f\/([\w-]+)$/.exec(p), file = f && S.out.find(o => o.id === f[1])
+  if (p === '/api/box' && m === 'POST') return say(await drives(d, await ask()))
+  if (p === '/api/box/pic' && m === 'GET' && !d.key) {
+    const i = url.searchParams.get('id'), big = url.searchParams.has('big'), f = d.box === 'ok' && d.shown.has(i) && disk.known(i)?.file, t = f && VIEW.exec(f), st = big && t && await fsp.stat(f).catch(() => null)
+    if (st && st.size < 60e6) { res.writeHead(200, { 'content-type': 'image/' + t[1].toLowerCase().replace(/^(jpg|jfif)$/, 'jpeg'), 'content-length': st.size, 'cache-control': 'private, max-age=600' }); return void await pipeline(fs.createReadStream(f, { end: Math.max(0, st.size - 1) }), res) }
+    const b = f && await picture(i); if (!b) throw new Bad(404, 'No picture.')
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=600' }); return res.end(b)
+  }
+  if (p.startsWith('/api/far') && !d.key) { // the phone app shows its files to the laptop
+    if (p === '/api/far' && m === 'POST') { const b = await ask(); if (b.name) d.name = String(b.name).slice(0, 40); b.on ? far.open(d) : far.close(d); push(); return json(res, { ok: true }) }
+    if (p === '/api/far/next' && m === 'POST') { await ask(); return json(res, await far.next(d, res)) }
+    if (p === '/api/far/tell' && m === 'POST') {
+      const c = []; let n = 0; for await (const x of req) { n += x.length; if (n > 12 << 20) throw new Bad(413, 'That is too long.'); c.push(x) }
+      let b = Buffer.concat(c); if (!/^image\/(jpeg|png)$/.test(req.headers['content-type'])) try { b = JSON.parse(b.toString()) || {} } catch { b = { error: 'bad' } }
+      far.tell(d, +url.searchParams.get('n'), b); return json(res, { ok: true })
+    }
+  }
+  const f = /^\/f\/([\w-]+)$/.exec(p), file = f && (S.out.find(o => o.id === f[1]) || d.give.get(f[1]) || await fromDrive(d, f[1]))
   if (file && d.key && m === 'GET') return sendPiece(req, res, d, file, +url.searchParams.get('at'), aad)
   if (file && !d.key && (m === 'GET' || m === 'HEAD')) return sendFile(req, res, d, file)
   throw new Bad(404, 'Not found.')
+}
+
+/* ---------- the drives of the laptop, on the phone. Only looking, taking and putting: nothing is changed or deleted ---------- */
+async function drives(d, b) {
+  if (!safe(d)) throw new Bad(403, 'Scan the code on the laptop first. The PIN way is not locked well enough for this.')
+  if (b.do === 'ask') { if (d.box !== 'ok') { d.box = 'wait'; push() } return { box: d.box } }
+  if (d.box !== 'ok') throw new Bad(403, 'The laptop has not allowed this.')
+  const saw = l => { for (const f of l) d.shown.add(f.id); return l }
+  if (b.do === 'home') { const h = await disk.start(INBOX); saw(h.places); saw(h.drives); return { places: h.places, drives: h.drives } }
+  if (b.do === 'dir') {
+    if (!d.shown.has(b.id)) throw new Bad(404, 'This folder is no longer there.')
+    const r = await disk.list(b.id, INBOX, await desktopDirs()); if (r.error) throw new Bad(404, r.error === 'closed' ? 'Windows does not let NEXUS open this.' : 'This folder is no longer there.')
+    saw(r.items); saw(r.crumbs); return { id: r.id, crumbs: r.crumbs, items: r.items.map(({ id, name, folder, pic, size, at }) => ({ id, name, folder, pic, size, at })), more: r.more }
+  }
+  throw new Bad(400, 'Bad request.')
+}
+async function fromDrive(d, i) { const f = d.box === 'ok' && d.shown.has(i) && disk.known(i)?.file, st = f && await fsp.stat(f).catch(() => null); return st && st.isFile() ? { id: i, name: path.basename(f), size: st.size, path: f } : null }
+
+/* ---------- the files of a phone, on the laptop ---------- */
+let clip = null // copied on a phone, waiting for Paste
+const NO = 'NEXUS looks, copies and saves on the phone. For this, use the phone itself.'
+async function farDo(b) { // null = this is not about a phone
+  const ids = Array.isArray(b.ids) ? b.ids : [], fars = ids.filter(far.isFar), to = far.isFar(b.dir), what = b.do
+  if (['cut', 'copy'].includes(what) && !fars.length) clip = null
+  if (what === 'paste' && !to && clip) {
+    if (JSON.stringify(await disk.clip()) !== clip.was) clip = null // something newer was copied in Windows
+    else return take(clip.ids, b.dir || 'desktop')
+  }
+  if (!fars.length && !to) return null
+  if (fars.length && fars.length !== ids.length) return 'Pick things from the phone or from the laptop, not both.'
+  if (what === 'copy') { if (ids.some(i => !far.far(i))) return far.WHY.gone; clip = { ids, was: JSON.stringify(await disk.clip()) }; return {} }
+  if (['drop', 'move', 'copyto'].includes(what)) return to ? (fars.length ? 'Things on the phone stay in their folder. Copy them to the laptop first.' : give(await Promise.all(ids.map(fileOf)), b.dir)) : take(ids, b.dir || 'desktop')
+  if (what === 'paste') return clip ? 'Things on the phone stay in their folder. Copy them to the laptop first.' : give((await disk.clip())?.files || [], b.dir)
+  if (what === 'newdir' && to) return far.make(b.dir)
+  if (what === 'rename' && ids.length === 1) return far.rename(ids[0], b.name)
+  return NO
+}
+async function take(ids, dir, look = false) { // phone to laptop: the phone sends them like any other file, only into this folder
+  const l = ids.map(far.far), into = dir ? await disk.folderOf(dir, INBOX) : INBOX; if (!into) return 'This is no longer there.'
+  if (!l.length || l.some(x => !x)) return far.WHY.gone; if (l.some(x => !x.id || x.d !== l[0].d)) return 'Open the storage of the phone and pick what is inside.'
+  const d = l[0].d, tok = 'd' + id(9); if (d.drops.size > 500) d.drops.delete(d.drops.keys().next().value); d.drops.set(tok, { dir: into, look })
+  S.used = Date.now(); const r = await far.order(d, 'send', { ids: l.map(x => x.id), to: tok }); return typeof r === 'string' ? r : { did: 'copy', n: l.length, far: 'Coming from the phone' }
+}
+async function give(files, dir) { // laptop to phone, into the folder that is open there
+  const t = far.far(dir); if (!t) return far.WHY.gone; if (!t.id) return 'Open the storage of the phone first.'
+  if (!files.length) return 'There is no copied file to paste.'; if (files.some(f => !f)) return 'This is no longer there.'
+  const out = []
+  const walk = async (f, sub, deep) => {
+    const st = await fsp.stat(f).catch(() => null); if (!st || out.length > 5000) return
+    if (st.isFile()) out.push({ id: 'g' + id(9), name: cleanName(path.basename(f)), size: st.size, path: f, dir: sub })
+    else if (st.isDirectory() && deep < 12) for (const n of await fsp.readdir(f).catch(() => [])) if (!/^(desktop\.ini|thumbs\.db)$/i.test(n)) await walk(path.join(f, n), cleanDir((sub ? sub + '/' : '') + (path.basename(f) || 'Drive')), deep + 1)
+  }
+  for (const f of files) await walk(f, '', 0)
+  if (!out.length) return 'There is nothing to copy in it.'; if (out.length > 5000) return 'That is more than 5000 files. Copy smaller folders.'
+  for (const o of out) t.d.give.set(o.id, o); S.used = Date.now()
+  const r = await far.order(t.d, 'fetch', { to: t.id, files: out.map(({ id, name, dir }) => ({ id, name, dir })) }); return typeof r === 'string' ? r : { did: 'copy', n: files.length, far: 'On the way to the phone' }
 }
 
 /* ---------- laptop side ---------- */
@@ -480,7 +564,12 @@ async function desk(req, res, url) {
     if (p === '/api/apps') return json(res, { can: canApps(), apps: await apps() })
     if (p === '/api/desktop') return json(res, { items: (await desktopItems()).map(({ file, ...f }) => f) })
     if (p === '/api/pc') return json(res, pc())
-    if (p === '/api/places') return json(res, await disk.start(INBOX, pins()))
+    if (p === '/api/places') return json(res, { ...await disk.start(INBOX, pins()), phones: [...S.devs.values()].filter(d => d.far && d.status === 'ok' && online(d)).map(d => ({ id: far.top(d), name: d.name })) })
+    if (far.isFar(url.searchParams.get('id')) && /^\/api\/(dir|tree|find|view|thumb|peek)$/.test(p)) {
+      const i = url.searchParams.get('id'); if (p === '/api/dir') return json(res, await far.list(i)); if (p === '/api/tree') return json(res, await far.subs(i)); if (p === '/api/find') return json(res, await far.find(i, url.searchParams.get('q') || '')); if (p === '/api/peek') return json(res, { text: '' })
+      const b = await far.picture(i, p === '/api/view'); if (!b) throw new Bad(404, 'No picture.')
+      res.writeHead(200, { 'content-type': b[0] === 0x89 ? 'image/png' : 'image/jpeg', 'cache-control': 'private, max-age=600' }); return res.end(b)
+    }
     if (p === '/api/dir') return json(res, await disk.list(url.searchParams.get('id') || '', INBOX, await desktopDirs(), url.searchParams.has('hid')))
     if (p === '/api/tree') return json(res, await disk.subs(url.searchParams.get('id') || '', INBOX))
     if (p === '/api/recent') return json(res, await disk.recent())
@@ -516,6 +605,7 @@ async function desk(req, res, url) {
     return json(res, { ok: true })
   }
   const b = await body(req), dev = [...S.devs.entries()].find(([, d]) => d.id === b.id)
+  if (p === '/api/launch' && far.isFar(b.item)) { const r = await take([b.item], '', true); if (typeof r === 'string') throw new Bad(409, r); return json(res, { ok: true }) } // comes to the usual folder, then opens
   if (p === '/api/launch') { if (!(b.site ? openSite(b.site) : b.place ? openPlace(b.place) : b.item ? await openItem(b.item) : await openApp(b.id))) throw new Bad(404, b.site ? 'That is not a web address.' : b.item ? 'This is no longer on the desktop.' : 'This app is no longer on the laptop.'); return json(res, { ok: true }) }
   if (p === '/api/pc') {
     if ((b.do === 'join' || b.do === 'wifi' && String(b.v) === '0') && [...S.devs.values()].some(d => d.status === 'ok' && online(d))) throw new Bad(409, 'A phone is connected through this Wi-Fi. Disconnect it first.')
@@ -524,7 +614,7 @@ async function desk(req, res, url) {
     if (!pcDo(b.do, b.v)) throw new Bad(404, 'Windows did not take that.')
     return json(res, { ok: true })
   }
-  if (p === '/api/file') { const e = await desktopDo(b.do, b.ids, b.name, b.dir, INBOX); if (typeof e === 'string' && e) throw new Bad(409, e); return json(res, { ok: true, ...e }) }
+  if (p === '/api/file') { const e = await farDo(b) ?? await desktopDo(b.do, b.ids, b.name, b.dir, INBOX); if (typeof e === 'string' && e) throw new Bad(409, e); return json(res, { ok: true, ...e }) }
   if (p === '/api/goto') { const r = await disk.where(b, INBOX); if (!r) throw new Bad(404, 'There is no folder with that address.'); return json(res, r) }
   if (p === '/api/pin') { const f = await fileOf(b.v) || await disk.folderOf(b.v, INBOX); if (!f) throw new Bad(404, 'This is no longer there.'); await remember({ pins: [...pins().filter(x => x !== f), ...(b.on ? [f] : [])].slice(-40) }); return json(res, { ok: true }) }
   if (p === '/api/bin') { const e = await disk.binDo(b.do, b.ids); if (e) throw new Bad(409, e); return json(res, { ok: true }) }
@@ -541,9 +631,10 @@ async function desk(req, res, url) {
   else if (p === '/api/stop') await stop()
   else if (p === '/api/ip') { if (S.ips.some(a => a.ip === b.ip)) { S.pick = b.ip; choose() } }
   else if (p === '/api/allow') { if (dev && dev[1].status === 'wait') { dev[1].status = 'ok'; S.used = Date.now() } }
+  else if (p === '/api/box') { if (dev?.[1].status === 'ok') { dev[1].box = b.ok ? 'ok' : 'no'; if (!b.ok) dev[1].shown.clear() } }
   else if (p === '/api/deny') {
     if (dev) {
-      const d = dev[1]
+      const d = dev[1]; far.close(d)
       d.status = 'no'; for (const r of d.sse) put(r, phoneFeed(d))
       for (const u of [...ups.values()]) if (u.dev === d.id && !u.fin) { if (u.item) u.item.state = 'stopped'; await dropUpload(u, false) }
       for (const i of S.items) if (i.dir === 'out' && i.tag?.startsWith(d.id)) i.run?.destroy()
@@ -608,6 +699,7 @@ const start = queued(async () => {
 const stop = queued(async (note = '') => {
   if (!S.on) return
   S.on = false; S.note = note; hotOff()
+  clip = null; for (const d of S.devs.values()) far.close(d)
   for (const d of S.devs.values()) for (const r of d.sse) r.write('event: bye\ndata: 1\n\n')
   for (const u of [...ups.values()]) { if (u.item?.state === 'active') u.item.state = 'paused'; if (!u.fin) await dropUpload(u, false) } // unfinished pieces stay for later
   await new Promise(r => setTimeout(r, 100))
