@@ -38,7 +38,8 @@ The same app is also a home screen (launcher): open **NEXUS**, press **Use NEXUS
 
 - Its look is `phone-launcher.html`. The build packs that page into the app, so the design and the real thing are one file. In a browser it stays a design with sample apps.
 - `Home` gives the page the real apps, icons, battery, Wi-Fi state, volume, brightness, torch and quiet mode. The page never uses the internet.
-- **Clock:** hold it for its design, size, weight, colour and glass. With the user's own photo, `cutOut()` in the page finds what stands in front and the clock goes behind it. All of it runs on the phone; Android's own `FaceDetector` helps with people, and **Choose** lets the user correct it with a finger.
+- **Clock:** hold it for its design, size, weight, colour and glass. With the user's own photo the clock goes behind the person in it. `person()` in the page finds people with a small model (`person.bin`, see [THIRD-PARTY.md](THIRD-PARTY.md)), `cutOut()` tries by colour for other things, and `sharp()` cleans the edge. All of it runs on the phone. **Choose** lets the user correct it with a finger.
+- **Widgets:** `Widgets.java` shows the widgets of other apps on top of the page, where the page has left room. Hold the wallpaper to add one, hold a widget to change it, swipe right for the widget page. Android asks the user once before the first one.
 - **Island:** `Home.camera()` tells the page where the front camera is. In the middle, the island goes around it; in a corner, it sits beside it; a wide notch stays above it.
 - **Lock screen:** the picture follows the theme (switch in Theme). Android draws the lock screen clock and the recent apps screen itself; an app cannot change those.
 - `Notes` reads notifications for the island, only after the user allows it in Android. On Android 13 or newer an app that did not come from the Play Store needs one more step first: App info, the three dots, **Allow restricted settings**.

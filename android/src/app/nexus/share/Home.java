@@ -14,8 +14,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.ShortcutInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -41,6 +43,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -48,6 +51,7 @@ import android.provider.Telephony;
 import android.util.Base64;
 import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -84,14 +88,14 @@ public class Home extends Activity {
   private static final String SITE = "https://home.nexus.invalid/"; // never leaves the phone: every request is answered in answer()
   static Home open; // the window that is there now, for Notes
   private final Handler ui = new Handler(Looper.getMainLooper()); private final ExecutorService work = Executors.newSingleThreadExecutor();
-  private FrameLayout root; private WebView web; private boolean ready, front, torch; private String lamp; private int top, bottom; private Rect camera;
+  private FrameLayout root; private WebView web; private Widgets cards; private boolean ready, front, torch; private String lamp; private int top, bottom; private Rect camera;
 
   /* ----- the window ----- */
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b); open = this; root = new FrameLayout(this); root.setBackgroundColor(0xff1d3a48); setContentView(root);
     getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
     root.setOnApplyWindowInsetsListener((v, i) -> { insets(i); return i.consumeSystemWindowInsets(); });
-    page(); bar();
+    cards = new Widgets(this); page(); root.addView(cards, new FrameLayout.LayoutParams(-1, -1)); bar();
     IntentFilter p = new IntentFilter(Intent.ACTION_PACKAGE_ADDED); p.addAction(Intent.ACTION_PACKAGE_REMOVED); p.addAction(Intent.ACTION_PACKAGE_CHANGED); p.addDataScheme("package"); registerReceiver(packs, p);
     registerReceiver(power, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(net, ui);
@@ -128,11 +132,13 @@ public class Home extends Activity {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl()); }
       @Override public void onPageFinished(WebView v, String u) { if (v != web) return; ready = true; edges(); apps(); tell(); notes(null); }
-      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { root.removeView(v); v.destroy(); web = null; ready = false; if (front) page(); } return true; } // a home screen must always come back
+      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { cards.place("[]"); root.removeView(v); v.destroy(); web = null; ready = false; if (front) page(); } return true; } // a home screen must always come back
     });
-    root.addView(web, new FrameLayout.LayoutParams(-1, -1)); web.loadUrl(SITE);
+    root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1)); web.loadUrl(SITE);
   }
-  private void js(String s) { ui.post(() -> { if (web != null && ready) web.evaluateJavascript(s, null); }); }
+  // a swipe that began on a widget goes on here
+  void pass(int what, long down, long now, float x, float y) { if (web == null) return; MotionEvent e = MotionEvent.obtain(down, now, what, x, y, 0); web.dispatchTouchEvent(e); e.recycle(); }
+  void js(String s) { ui.post(() -> { if (web != null && ready) web.evaluateJavascript(s, null); }); }
 
   /* ----- what the page asks for: itself, icons, the user's photo. Nothing goes to the internet ----- */
   private WebResourceResponse answer(Uri u) {
@@ -142,6 +148,8 @@ public class Home extends Activity {
         if (p.equals("/")) return give("text/html", getAssets().open("home.html"), false);
         if (p.equals("/own.jpg") && own().exists()) return give("image/jpeg", new FileInputStream(own()), false);
         if (p.equals("/own.json") && faces().exists()) return give("application/json", new FileInputStream(faces()), false);
+        if (p.equals("/person.bin")) return give("application/octet-stream", getAssets().open("person.bin"), true);
+        if (p.equals("/widget")) { byte[] b = cards.picture(u.getQueryParameter("c")); if (b != null) return give("image/png", new ByteArrayInputStream(b), false); }
         if (p.equals("/icon")) { byte[] b = icon(u.getQueryParameter("a"), u.getQueryParameter("l")); if (b != null) return give("image/png", new ByteArrayInputStream(b), true); }
       }
     } catch (IOException | RuntimeException ignored) { }
@@ -233,6 +241,16 @@ public class Home extends Activity {
     @JavascriptInterface public void laptop() { run(() -> go(new Intent(Home.this, Main.class))); }
     @JavascriptInterface public void info(String pkg) { run(() -> go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))); }
     @JavascriptInterface public void remove(String pkg) { run(() -> go(new Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))); } // Android asks the user
+    @JavascriptInterface public void widgets(String json) { run(() -> cards.place(json)); }
+    @JavascriptInterface public void widgetList() { work.execute(() -> { try { js("nexusWidgetList(" + cards.list() + ")"); } catch (RuntimeException ignored) { } }); }
+    @JavascriptInterface public void widgetAdd(String c) { run(() -> cards.add(c)); }
+    @JavascriptInterface public void widgetRemove(int id) { run(() -> cards.remove(id)); }
+    @JavascriptInterface public void widgetKeep(String json) { run(() -> cards.only(json)); }
+    @JavascriptInterface public void shortcuts(String pkg) { work.execute(() -> { try { // Android gives these only to the home app
+      LauncherApps a = getSystemService(LauncherApps.class); if (!a.hasShortcutHostPermission()) return; JSONArray l = new JSONArray(); List<ShortcutInfo> s = a.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(pkg).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST | LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC), Process.myUserHandle());
+      if (s != null) for (ShortcutInfo i : s) if (i.isEnabled() && l.length() < 4) l.put(new JSONObject().put("id", i.getId()).put("n", String.valueOf(i.getShortLabel()))); js("nexusShortcuts(" + JSONObject.quote(pkg) + "," + l + ")");
+    } catch (JSONException | RuntimeException ignored) { } }); }
+    @JavascriptInterface public void shortcut(String pkg, String id) { run(() -> getSystemService(LauncherApps.class).startShortcut(pkg, id, null, null, Process.myUserHandle())); }
     @JavascriptInterface public void state() { run(Home.this::tell); }
     @JavascriptInterface public void buzz() { run(() -> root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)); }
     @JavascriptInterface public void wifi() { run(() -> go(new Intent(Settings.Panel.ACTION_WIFI))); }
@@ -253,6 +271,7 @@ public class Home extends Activity {
     @JavascriptInterface public void paper(String jpeg) { work.execute(() -> { boolean ok = false; try { byte[] b = Base64.decode(jpeg.substring(jpeg.indexOf(',') + 1), Base64.DEFAULT); Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length); if (m != null) { WallpaperManager.getInstance(Home.this).setBitmap(m, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK); ok = true; } } catch (IOException | RuntimeException ignored) { } if (!ok) js("delete localStorage.nexusPaper"); }); }
   }
   @Override protected void onActivityResult(int code, int ok, Intent d) {
+    if (cards.result(code, ok)) return;
     if (code == 7) { if (!isHome() && ok != RESULT_OK) go(new Intent(Settings.ACTION_HOME_SETTINGS)); tell(); return; } // some phones do not show the question
     if (code != 8 || ok != RESULT_OK || d == null || d.getData() == null) return; Uri u = d.getData();
     work.execute(() -> { File t = new File(getFilesDir(), "own.tmp"); try {
@@ -262,6 +281,8 @@ public class Home extends Activity {
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); js("nexusBack(true)"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); tell(); } // the phone went to dark or back
+  @Override protected void onStart() { super.onStart(); cards.start(); }
+  @Override protected void onStop() { cards.stop(); super.onStop(); }
   @Override protected void onResume() { super.onResume(); front = true; open = this; if (web == null) page(); else web.onResume(); bar(); tell(); notes(null); }
   @Override protected void onPause() { front = false; if (web != null) web.onPause(); super.onPause(); }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bar(); }

@@ -20,6 +20,7 @@ const java = x => path.join(jdk, 'bin', x + win), files = (d, e) => fs.readdirSy
 try {
   run(path.join(tools, 'aapt2' + win), ['compile', '--dir', path.join(here, 'res'), '-o', at('res.zip')])
   fs.mkdirSync(at('assets')); fs.writeFileSync(at('assets', 'home.html'), fs.readFileSync(path.join(here, '..', 'phone-launcher.html'), 'utf8').replace(/<link rel="stylesheet"[^>]*>\r?\n/, '')) // the home screen; it never asks the internet for anything
+  fs.copyFileSync(path.join(here, 'person.bin'), at('assets', 'person.bin')) // finds people in a photo, on the phone
   for (const f of ['phone.html', 'phone.css', 'common.js', 'seal.js']) fs.copyFileSync(path.join(here, '..', 'share', 'ui', f), at('assets', f)) // the page for files, in the same look
   const whole = fs.readFileSync(path.join(here, 'AndroidManifest.xml'), 'utf8'), light = whole.replace(/\s*<service android:name="\.Notes"[\s\S]*?<\/service>/, '')
   if (light === whole || light.includes('NOTIFICATION_LISTENER') || !light.includes('".Stay"')) throw new Error('The notification part was not found in AndroidManifest.xml.')
