@@ -1,6 +1,7 @@
 package app.nexus.share;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
@@ -14,6 +15,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -52,7 +54,7 @@ import org.json.JSONObject;
       JSONArray l = new JSONArray(json);
       for (int k = 0; k < l.length(); k++) {
         JSONArray r = l.getJSONArray(k); int id = r.getInt(0), w = r.getInt(3), h = r.getInt(4); Card v = on.get(id);
-        if (v == null) { AppWidgetProviderInfo i = all.getAppWidgetInfo(id); if (i == null) continue; v = (Card) host.createView(home, id, i); on.put(id, v); addView(v); }
+        if (v == null) { AppWidgetProviderInfo i = all.getAppWidgetInfo(id); if (i == null) { boolean mine = false; for (int a : host.getAppWidgetIds()) mine |= a == id; if (!mine) home.js("nexusWidgetGone(" + id + ")"); continue; } v = (Card) host.createView(home, id, i); on.put(id, v); addView(v); }
         seen.add(id); LayoutParams p = new LayoutParams(Math.round(w * d), Math.round(h * d)); p.leftMargin = Math.round(r.getInt(1) * d); p.topMargin = Math.round(r.getInt(2) * d); v.setLayoutParams(p);
         if (v.w != w || v.h != h) { v.w = w; v.h = h; v.updateAppWidgetSize(new Bundle(), w, h, w, h); }
         if (v.getVisibility() != VISIBLE || v.getAlpha() == 0) { v.setVisibility(VISIBLE); v.animate().cancel(); v.setAlpha(0); v.animate().alpha(1).setDuration(160).start(); }
@@ -76,7 +78,9 @@ import org.json.JSONObject;
   private void setup(int id) {
     AppWidgetProviderInfo i = all.getAppWidgetInfo(id); if (i == null) { drop(id); return; }
     int later = AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE | AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL;
-    if (i.configure != null && (i.widgetFeatures & later) != later) try { host.startAppWidgetConfigureActivityForResult(home, id, 0, SETUP, null); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
+    if (i.configure != null && (i.widgetFeatures & later) != later) try { // Android 14 blocks the widget's own page unless the home screen says that it may open
+      Bundle o = Build.VERSION.SDK_INT >= 34 ? ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() : null;
+      host.startAppWidgetConfigureActivityForResult(home, id, 0, SETUP, o); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
     done(id);
   }
   private void done(int id) {
