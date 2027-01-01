@@ -65,7 +65,7 @@ final class Link {
   private int turn; // goes up with every new try, so late answers of an old one are ignored
   Watcher watcher;
   final Map<String, Job> jobs = new LinkedHashMap<>();
-  private final Set<String> getting = ConcurrentHashMap.newKeySet(), taken = ConcurrentHashMap.newKeySet();
+  private final Set<String> getting = ConcurrentHashMap.newKeySet(), taken = ConcurrentHashMap.newKeySet(); private final Map<String, Uri> spots = new ConcurrentHashMap<>(); // where a saved file is, to open it
   final Far far; volatile Host host; private String[] goal = {"", "", ""}; // the Wi-Fi to join: name, password, and what a phone adds to its code
 
   private Link(Context c) { app = c; cm = c.getSystemService(ConnectivityManager.class); store = c.getSharedPreferences("laptop", Context.MODE_PRIVATE); far = new Far(this); }
@@ -287,6 +287,11 @@ final class Link {
     for (String[] f : in) if (DocumentsContract.Document.MIME_TYPE_DIR.equals(f[1])) walk(tree, f[0], dir + "/" + f[2], deep + 1); else add(DocumentsContract.buildDocumentUriUsingTree(tree, f[0]), dir, "");
   }
   void cancel(String id) { Job j; synchronized (jobs) { j = jobs.get(id); } if (j != null && j.live()) { j.stop("stopped", ""); Host h = host; if (h != null) { h.forget(id); j.clear(); } else j.gone(); } }
+  /** One that failed is sent once more. What the laptop already has is not sent again. */
+  void again(String id) { Job j; synchronized (jobs) { j = jobs.get(id); } if (j == null) return; synchronized (j) { if (!"failed".equals(j.state)) return; j.state = "wait"; j.why = ""; } j.tell(true); files.execute(j::run); }
+  /** Takes everything that is finished off the list. */
+  void tidy() { synchronized (jobs) { jobs.values().removeIf(j -> !j.live()); } }
+  Uri spot(String id) { return spots.get(id); }
   String list() { JSONArray a = new JSONArray(); synchronized (jobs) { for (Job j : jobs.values()) a.put(j.json()); } return a.toString(); }
 
   /* ----- laptop to phone ----- */
@@ -312,7 +317,7 @@ final class Link {
             if (at < all) throw new IOException("cut");
           } catch (Refused e) { throw e; } catch (IOException e) { if (--left < 0 || state == State.OFF || state == State.FAILED) throw new Refused(3, "The connection was lost."); Thread.sleep(1500); }
         }
-        to.done(); taken.add(id); ok = true;
+        to.done(); taken.add(id); if (folder == null) spots.put(id, to.uri); ok = true;
       } catch (Exception e) { error = e instanceof Refused ? e.getMessage() : "The phone could not save this file."; if (to != null) to.drop(); }
       getting.remove(id); tellSaved(id, ok ? 100 : -1, error);
     });

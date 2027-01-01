@@ -192,7 +192,7 @@ public class Home extends Activity {
       AudioManager a = getSystemService(AudioManager.class); o.put("vol", a.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / Math.max(1, a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
       o.put("sun", Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) * 100 / 255); o.put("sunOk", Settings.System.canWrite(this));
       AlarmManager.AlarmClockInfo k = getSystemService(AlarmManager.class).getNextAlarmClock(); o.put("alarm", k == null ? 0 : k.getTriggerTime()); o.put("h24", android.text.format.DateFormat.is24HourFormat(this));
-      Link l = Link.get(this); o.put("laptop", l.name()); o.put("link", l.state == Link.State.ON ? "on" : l.alive() ? "wait" : "off"); o.put("send", l.percent()); o.put("home", isHome()); o.put("notes", Notes.on(this));
+      Link l = Link.get(this); o.put("laptop", l.name()); o.put("link", l.state == Link.State.ON ? "on" : l.alive() ? "wait" : "off"); o.put("send", l.percent()); o.put("home", isHome()); o.put("night", (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES); o.put("canNotes", Notes.has(this)); o.put("notes", Notes.on(this));
     } catch (JSONException | RuntimeException ignored) { }
     return o.toString();
   }
@@ -239,6 +239,7 @@ public class Home extends Activity {
     } catch (IOException | RuntimeException e) { js("say(P,'That picture could not be opened')"); } });
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); js("nexusBack(true)"); }
+  @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); tell(); } // the phone went to dark or back
   @Override protected void onResume() { super.onResume(); front = true; open = this; if (web == null) page(); else web.onResume(); bar(); tell(); notes(null); }
   @Override protected void onPause() { front = false; if (web != null) web.onPause(); super.onPause(); }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bar(); }

@@ -10,19 +10,18 @@
   <div id="isle" role="status"><svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="2"/><path d="M3 19h18"/></svg><span class="cut">NEXUS</span></div>
   <section id="gate" class="box" aria-live="polite"></section>
   <div id="home" data-v="send" hidden>
-    <div class="row hd"><button class="ib back" id="back" aria-label="Back" hidden></button><h1 class="grow cut" id="ttl">Send</h1><button class="btn" id="rescan" hidden>New code</button></div>
+    <div class="row hd"><button class="ib back" id="back" aria-label="Back" hidden></button><h1 class="grow cut" id="ttl">Send</h1><button class="btn" id="rescan" aria-label="Scan another code" hidden></button></div>
     <div class="pg p1">
-      <button class="fold hero box" id="pick"></button>
-      <input type="file" id="files" multiple hidden><input type="file" id="tree" webkitdirectory hidden>
-      <button class="btn big" id="pickDir" hidden></button>
+      <section class="fold hero box" id="pick"></section>
+      <input type="file" id="files" multiple hidden><input type="file" id="pics" accept="image/*,video/*" multiple hidden><input type="file" id="tree" webkitdirectory hidden>
       <section class="box" id="stuck" hidden style="display:grid;gap:12px"><h2>Did your files not open?</h2><p class="sm dim">This small window cannot open files on some phones. Press the button, then scan the code on the laptop once more.</p><button class="btn main big" id="leave">Use my browser</button></section>
-      <section class="box" id="upBox" hidden><div class="row"><h2 class="grow">Sending to laptop</h2><button class="btn" id="stopAll" hidden>Cancel all</button></div><ul id="ups"></ul><p class="sm dim num" id="more" hidden></p><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
+      <section class="box" id="upBox" hidden><div class="row"><h2 class="grow num">Sending</h2><button class="btn" id="stopAll" hidden>Cancel all</button><button class="btn" id="tidy" hidden>Clear list</button></div><ul id="ups"></ul><p class="sm dim num" id="more" hidden></p><p class="sm dim" id="keep">The screen stays on by itself. Do not press the power button or leave this page until it finishes.</p></section>
       <section class="box row" id="getApp" hidden><div class="grow"><h2>NEXUS app</h2><p class="sm dim">One scan does everything, and sending goes on with the screen off. Android 10 or newer.</p></div><a class="btn" href="/nexus.apk" download>Get it</a></section>
     </div>
-    <div class="pg p2"><div class="none" id="none"></div><p class="sm bad" id="bad" role="status"></p><ul id="outs"></ul><div class="box row" id="into" hidden style="margin-top:auto"><div class="grow"><b class="cut">Saved in</b><span class="sm dim cut"></span></div><button class="btn">Change</button></div></div>
+    <div class="pg p2"><div class="none" id="none"></div><p class="sm bad" id="bad" role="status"></p><div class="row" id="allRow" hidden><span class="grow dim num"></span><button class="btn">Save all</button></div><ul id="outs"></ul><div class="box row" id="into" hidden style="margin-top:auto"><div class="grow"><b class="cut">Saved in</b><span class="sm dim cut"></span></div><button class="btn">Change</button></div></div>
     <div class="pg p4"><div id="drv"></div></div>
     <div class="pg p3"><div class="none" id="noText"></div><ul id="notes"></ul>
-      <p class="sm" id="said" role="status" style="margin-top:auto"></p>
+      <p class="sm" id="said" role="status"></p>
       <form class="row" id="say"><textarea class="field" id="text" rows="1" placeholder="Text or link" aria-label="Text to send"></textarea><button class="btn main" id="sendText" aria-label="Send"></button></form>
     </div>
     <nav class="dk" aria-label="Pages"></nav>
@@ -46,6 +45,7 @@ const app = window.NexusApp, got = {} // the phone app, and what it has saved
 const I = {
   Drive: [5, '<rect class="b" x="14" y="17" width="32" height="18" rx="6"/><rect class="f" x="12" y="27" width="36" height="16" rx="6"/><path class="m" stroke-width="3" d="M19 35h9M40 35h.01"/>'],
   Files: [1, '<path class="b" d="M14 21a5 5 0 0 1 5-5h6.500a5 5 0 0 1 3.700 1.700l2 2.300H41a5 5 0 0 1 5 5v10H14z"/><path class="f" d="M17 26h26a4 4 0 0 1 4 4.600l-1.500 9.500A5 5 0 0 1 40.600 44H19.400a5 5 0 0 1-4.900-3.900L13 30.600A4 4 0 0 1 17 26z"/>'],
+  Doc: [1, '<rect class="b" x="20" y="13" width="26" height="32" rx="7"/><path class="f" d="M21 17h11.500a4 4 0 0 1 2.800 1.200l4.500 4.500a4 4 0 0 1 1.200 2.800V40a7 7 0 0 1-7 7H21a7 7 0 0 1-7-7V24a7 7 0 0 1 7-7z"/><path class="m" stroke-width="2.800" d="M21 29h12M21 34.500h12M21 40h7"/>'],
   Laptop: [2, '<rect class="b" x="16" y="17" width="28" height="20" rx="5"/><path class="f" d="M12 38h36c0 3.300-2.200 5-5 5H17c-2.800 0-5-1.700-5-5z"/><path class="l" stroke-width="2.800" d="M30 32v-9M26 26.500l4-4 4 4"/>'],
   Messages: [5, '<path class="b" d="M28 15h11a7 7 0 0 1 7 7v6a7 7 0 0 1-5 6.700V39l-5-4h-8a7 7 0 0 1-7-7v-6a7 7 0 0 1 7-7z"/><path class="f" d="M21 23h12a7 7 0 0 1 7 7v5a7 7 0 0 1-7 7h-8l-6 5v-5.300A7 7 0 0 1 14 35v-5a7 7 0 0 1 7-7z"/><path class="m" stroke-width="2.800" d="M21 32.500h.01M27 32.500h.01M33 32.500h.01"/>'],
   Photos: [3, '<rect class="b" x="14" y="15" width="32" height="30" rx="8"/><circle class="f" cx="37" cy="23.500" r="3.500"/><path class="f" d="M14 38.500 22.500 29c1.200-1.300 3.200-1.300 4.400 0l5.100 5.700 2.600-2.700c1.200-1.200 3-1.200 4.200 0l7.200 7.200A8 8 0 0 1 38 45H22a8 8 0 0 1-8-6.500z"/>'],
@@ -53,7 +53,7 @@ const I = {
   Music: [3, '<circle class="b" cx="22" cy="38" r="7.500"/><circle class="b" cx="39.500" cy="34.500" r="6.500"/><path class="f" d="M26.500 19.500a3 3 0 0 1 2.400-3l13-2.700a3 3 0 0 1 3.600 3V34a4.500 4.500 0 1 1-3.500-4.400V21.500l-12 2.500v14.500a4.500 4.500 0 1 1-3.500-4.400z"/>'] }
 const ico = n => `<span class="ti" style="--h:var(--h${I[n][0]})"><svg viewBox="0 0 60 60" aria-hidden="true">${I[n][1]}</svg></span>`
 const ln = d => `<svg class="ln" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, UP = 'M12 19V6M6 11l6-6 6 6', DOWN = 'M12 5v13M6 13l6 6 6-6'
-const typeOf = n => (/\.(jpe?g|png|gif|webp|heic|avif|bmp|svg)$/i.test(n) ? 'Photos' : /\.(mp4|mov|mkv|webm|avi|3gp)$/i.test(n) ? 'Video' : /\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(n) ? 'Music' : 'Files')
+const typeOf = n => (/\.(jpe?g|png|gif|webp|heic|avif|bmp|svg)$/i.test(n) ? 'Photos' : /\.(mp4|mov|mkv|webm|avi|3gp)$/i.test(n) ? 'Video' : /\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(n) ? 'Music' : 'Doc')
 const R = document.documentElement, night = matchMedia('(prefers-color-scheme: dark)')
 window.nexusLook = () => {
   let o = {}; try { o = JSON.parse(app?.look?.() || '{}') } catch {}
@@ -61,14 +61,14 @@ window.nexusLook = () => {
   if (o.c) ['--c1', '--c2', '--c3', '--c4', '--acc'].forEach((k, i) => R.style.setProperty(k, o.c[i]))
 }
 nexusLook(); night.onchange = nexusLook
-const TABS = [['send', 'Send', 'Files'], ['get', 'From laptop', 'Laptop'], ['box', 'Drives', 'Drive'], ['text', 'Text', 'Messages']]
+const TABS = [['send', 'Send', 'Files'], ['get', 'Receive', 'Laptop'], ['box', 'Drives', 'Drive'], ['text', 'Text', 'Messages']]
 $('.dk').innerHTML = TABS.map(([v, n, i]) => `<button data-go="${v}">${ico(i)}${n}</button>`).join('')
 function goTo(v) { if (v === 'box') drvOpen(); $('#home').dataset.v = v; $('#ttl').textContent = TABS.find(t => t[0] === v)[1]; for (const b of document.querySelectorAll('.dk button')) { const on = b.dataset.go === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); if (on) b.classList.remove('new') } scrollTo(0, 0) }
 $('.dk').onclick = e => { const b = e.target.closest('button'); if (b) goTo(b.dataset.go) }
 goTo('send')
 window.nexusBack = () => { if (!$('#home').hidden && seeShut()) return true; if (!$('#home').hidden && $('#home').dataset.v === 'box' && drvUp()) return true; if ($('#home').hidden || $('#home').dataset.v === 'send') return false; goTo('send'); return true }
 $('#back').innerHTML = ln('m14 6-6 6 6 6'); $('#back').hidden = !app?.back; $('#back').onclick = () => { if (!nexusBack()) app.back() }
-$('#rescan').onclick = () => app.scan(); $('#sendText').innerHTML = ln(UP); $('#none').innerHTML = ico('Laptop') + '<p class="dim">Files shared on the laptop show up here.</p>'; $('#noText').innerHTML = ico('Messages') + '<p class="dim">Send a text or a link to the laptop, or get one from it.</p>'
+$('#rescan').innerHTML = ln('M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3M8 12h8') + 'Scan'; $('#rescan').onclick = () => app.scan(); $('#sendText').innerHTML = ln(UP); $('#none').innerHTML = ico('Laptop') + '<h2>Nothing here yet</h2><p class="dim">On the laptop, drop files on “Share with phone”. They show up here.</p>'; $('#noText').innerHTML = ico('Messages') + '<h2>No texts yet</h2><p class="dim">Send a text or a link to the laptop, or get one from it.</p>'
 const scanBtn = (t = 'Scan the code') => (app?.scan ? `<button class="btn main big" onclick="NexusApp.scan()">${t}</button>` : '')
 let client = rid(); try { client = localStorage.nexusPhone ||= client } catch {}
 let token = location.hash.slice(1), me = null, close = null, linked = false
@@ -78,7 +78,8 @@ const gate = html => { $('#gate').innerHTML = ico('Laptop') + html; $('#gate').h
 function askPin(msg = '') {
   me = null; isle()
   gate(`<h1>Type the PIN</h1><p class="dim">It is on the laptop, under the QR code. Or scan the code with your camera.</p><form id="pf" style="display:grid;gap:12px;width:100%"><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="6 digit PIN" required><p class="sm bad" role="alert">${esc(msg)}</p><button class="btn main big">Connect</button></form>`)
-  $('#pf').onsubmit = e => { e.preventDefault(); join({ pin: $('#pin').value }) }
+  let busy = false; const go = () => { if (busy) return; busy = true; join({ pin: $('#pin').value }) }
+  $('#pf').onsubmit = e => { e.preventDefault(); go() }; $('#pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, ''); if (e.target.value.length === 6) go() }
 }
 async function join(how) {
   try {
@@ -107,7 +108,7 @@ async function check() { // tells a lost line apart from a session that has ende
 }
 setInterval(() => { if (close) fetch('/api/ping', { method: 'POST' }).catch(() => {}) }, 4000)
 
-let old = new Set()
+let old = new Set(), talk = [], fresh = false // talk: the texts of both sides in the order they came
 function show(v) {
   const was = me?.status, box = me?.box; me = v; isle()
   if (v.status === 'ok' && was !== 'ok') { app?.ready?.(); peer(!!v.peer); inDraw() }
@@ -117,19 +118,25 @@ function show(v) {
   if (v.status === 'no') { close?.(); close = null; stopAll(); gate('<h1>Disconnected</h1><p class="dim">The laptop did not allow this phone, or removed it.</p><button class="btn main big" id="again">Ask again</button>'); $('#again').onclick = () => (token ? join({ token }) : askPin()); return }
   if (was !== 'ok') { $('#gate').hidden = true; $('#home').hidden = false }
   if (was === 'ok') { if (v.out.some(f => !old.has(f.id)) && $('#home').dataset.v !== 'get') $('[data-go=get]').classList.add('new'); if (v.texts.some(t => !old.has(t.id)) && $('#home').dataset.v !== 'text') $('[data-go=text]').classList.add('new') }
-  old = new Set([...v.out, ...v.texts].map(x => x.id)); $('#none').hidden = v.out.length > 0; $('#noText').hidden = v.texts.length > 0
+  old = new Set([...v.out, ...v.texts].map(x => x.id)); $('#none').hidden = v.out.length > 0; for (const t of v.texts) if (!talk.some(x => x.id === t.id)) { talk.push(t); fresh = true } talk = talk.filter(t => t.me || v.texts.some(x => x.id === t.id)); $('#noText').hidden = talk.length > 0
   list2(v)
 }
 function list2(v) {
   list($('#outs'), [
-    ...v.out.map(f => [f.id, `<div class="row">${ico(typeOf(f.name))}<div class="grow"><b class="cut">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="btn main" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a></div>`]),
+    ...v.out.map(f => [f.id, `<div class="row">${ico(typeOf(f.name))}<div class="grow"><b class="cut">${esc(f.name)}</b><span class="sm dim num">${size(f.size)}</span></div><a class="${saveLook(f.id)}" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a></div>`]),
   ].reverse())
-  list($('#notes'), [
-    ...v.texts.map(t => [t.id, `<div class="row"><p class="grow note">${esc(t.text)}</p><button class="btn" data-copy>Copy</button></div>`]),
-  ].reverse())
+  const all = v.out.filter(f => !got[f.id] || got[f.id].p < 0); $('#allRow').hidden = !app || v.peer || all.length < 2; $('#allRow span').textContent = `${all.length} files, ${size(all.reduce((n, f) => n + f.size, 0))}`
+  talkDraw()
 }
+const links = t => esc(t).replace(/https?:\/\/[^\s<]+/gi, u => `<a href="${u}" target="_blank" rel="noopener" data-web>${u}</a>`)
+function talkDraw() {
+  list($('#notes'), talk.map(t => [t.id, `<p class="note">${links(t.text)}</p>${t.me ? '' : '<button class="btn" data-copy>Copy</button>'}`]))
+  $('#noText').hidden = talk.length > 0; if (fresh && $('#home').dataset.v === 'text') scrollTo({ top: 1e6, behavior: calm.matches ? 'auto' : 'smooth' }); fresh = false
+}
+$('#allRow button').onclick = () => { for (const f of me.out) if (!got[f.id] || got[f.id].p < 0) app.save(f.id, f.name) }
 $('#outs').onclick = $('#notes').onclick = async e => {
-  const a = e.target.closest('[data-f]'); if (a && app) { e.preventDefault(); if (me.host) return; const g = got[a.dataset.f]; if (!g || g.p < 0 || g.p === 100) app.save(a.dataset.f, a.download); return }
+  const w = e.target.closest('[data-web]'); if (w) { if (app) { e.preventDefault(); app.browse?.(w.textContent) } return }
+  const a = e.target.closest('[data-f]'); if (a && app) { e.preventDefault(); if (me.host) return; if (canOpen(a.dataset.f)) return app.view(a.dataset.f, a.download); const g = got[a.dataset.f]; if (!g || g.p < 0 || g.p === 100) app.save(a.dataset.f, a.download); return }
   if (a && key) { e.preventDefault(); const f = me.out.find(f => f.id === a.dataset.f), g = got[a.dataset.f]; if (f && (!g || g.p < 0 || g.p === 100)) fetchLocked(f); return }
   const b = e.target.closest('[data-copy]'); if (b) { b.textContent = await copy(b.previousElementSibling.textContent) ? 'Copied' : 'Hold to copy'; setTimeout(() => (b.textContent = 'Copy'), 1600) } }
 
@@ -158,7 +165,7 @@ let to = '', drv = null, way = [] // the folder that is open there, and the file
 const word = () => (me?.peer ? 'phone' : 'laptop')
 function peer(on) { // the same page also talks to another phone
   $('[data-go=box]').hidden = on; if (!on) return
-  TABS[1][1] = 'Received'; $('[data-go=get]').lastChild.textContent = 'Received'; $('#pick .t').textContent = 'Send to the other phone'; $('#upBox h2').textContent = 'Sending'; $('#none p').textContent = 'What the other phone sends is saved here by itself.'; $('#noText p').textContent = 'Send a text or a link to the other phone, or get one from it.'
+  TABS[1][1] = 'Received'; $('[data-go=get]').lastChild.textContent = 'Received'; $('#pick .t').textContent = 'Send to the other phone'; $('#none p').textContent = 'What the other phone sends is saved here by itself.'; $('#noText p').textContent = 'Send a text or a link to the other phone, or get one from it.'
   SAY.done = 'Saved on the other phone'
 }
 const line = (id, html, tag = 'button', x = '') => `<${tag} class="fr2" ${x} data-id="${id}">${html}</${tag}>`, CHEV = ln('m10 6 6 6-6 6'), low = s => `<span class="sm dim cut num">${s}</span>`
@@ -171,10 +178,10 @@ function drvDraw(err = '') {
   const b = me?.box, e = $('#drv'); if (!me || me.peer) return
   if (b !== 'ok') { e.innerHTML = `<div class="box" style="text-align:center;display:grid;justify-items:center;gap:10px;padding:26px 20px 18px"><span style="--s:68px">${ico('Drive')}</span><h2 style="font-size:20px">Files on the laptop</h2><p class="dim">${b === 'open' ? 'Scan the code on the laptop to open its drives. The PIN way is not locked well enough for this.' : b === 'wait' ? 'Press Allow on the laptop.' : b === 'no' ? 'The laptop did not allow it.' : 'Open C, D, E and every folder, save files on this phone, and put files where you want.'}</p>${b === 'ask' || b === 'no' ? '<button class="btn main big" data-ask style="margin-top:6px">Open the drives</button>' : ''}</div>${farRow()}`; return }
   if (!drv) { e.innerHTML = `<p class="dim">${esc(err) || 'Opening…'}</p>`; return }
-  const row = f => line(f.id, `${f.pic && !key && /\.(jpe?g|jfif|png|webp|gif|bmp|avif|heic|mp4|mov|mkv|webm)$/i.test(f.name) ? `<img class="pv" loading="lazy" alt="" src="/api/box/pic?id=${f.id}">` : ico(f.folder ? 'Files' : typeOf(f.name))}<span class="grow"><b class="cut">${esc(f.name)}</b>${low(f.folder ? 'Folder' : size(f.size))}</span>${f.folder ? CHEV : `<a class="btn main" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a>`}`, f.folder ? 'button' : 'div', f.folder ? 'data-open' : 'data-file')
+  const row = f => line(f.id, `${f.pic && !key && /\.(jpe?g|jfif|png|webp|gif|bmp|avif|heic|mp4|mov|mkv|webm)$/i.test(f.name) ? `<img class="pv" loading="lazy" alt="" src="/api/box/pic?id=${f.id}">` : ico(f.folder ? 'Files' : typeOf(f.name))}<span class="grow"><b class="cut">${esc(f.name)}</b>${low(f.folder ? 'Folder' : size(f.size))}</span>${f.folder ? CHEV : `<a class="btn" href="/f/${f.id}" download="${esc(f.name)}" data-f="${f.id}">${savedText(f.id)}</a>`}`, f.folder ? 'button' : 'div', f.folder ? 'data-open' : 'data-file')
   if (drv.drives) { e.innerHTML = drv.drives.map(d => line(d.id, `${ico('Drive')}<span class="grow"><span class="row"><b class="grow cut">${esc(d.name || 'Drive')}</b><b>${esc(d.letter)}</b></span><span class="bar" style="display:block"><i style="transform:scaleX(${d.total ? 1 - d.free / d.total : 0})"></i></span>${low(size(d.free) + ' free of ' + size(d.total))}</span>`, 'button', 'data-open')).join('') + '<h2 style="margin:16px 2px 9px">Folders</h2>' + drv.places.map(p => line(p.id, `${ico('Files')}<b class="grow cut">${esc(p.key === 'phone' ? 'From phones' : p.name)}</b>${CHEV}`, 'button', 'data-open')).join('') + farRow(); return }
-  const l = [...drv.items].sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name, undefined, { numeric: true })), n = l.slice(0, drv.n || 200)
-  e.innerHTML = `<div class="crm"><button data-top>Drives</button>${drv.crumbs.map(c => CHEV + `<button data-open data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div><button class="btn big" data-here style="margin:8px 0 12px">${ln(UP)}Send files into this folder</button>${err ? `<p class="sm bad" role="alert">${esc(err)}</p>` : ''}${n.map(row).join('') || '<p class="dim">This folder is empty.</p>'}${l.length > n.length ? '<button class="btn big" data-more>Show more</button>' : ''}`
+  const l = [...drv.items].sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name, undefined, { numeric: true })), few = f => { const q = (drv.q || '').trim().toLowerCase(), m = q ? l.filter(x => x.name.toLowerCase().includes(q)) : l; return m.slice(0, drv.n || 200).map(f).join('') + (m.length > (drv.n || 200) ? '<button class="btn big" data-more>Show more</button>' : '') || `<p class="dim" style="padding:8px 2px">${q ? 'Nothing with that name in this folder.' : 'This folder is empty.'}</p>` }
+  e.innerHTML = `<div class="crm"><button data-top>Drives</button>${drv.crumbs.map(c => CHEV + `<button data-open data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div><button class="btn big" data-here style="margin:8px 0 12px">${ln(UP)}Send files into this folder</button>${err ? `<p class="sm bad" role="alert">${esc(err)}</p>` : ''}${l.length > 9 ? `<input class="field" id="seek" placeholder="Search in this folder" aria-label="Search in this folder" value="${esc(drv.q)}" style="margin-bottom:10px">` : ''}<div id="dl">${few(row)}</div>`; if ($('#seek')) $('#seek').oninput = e => { drv.q = e.target.value; $('#dl').innerHTML = few(row) }
   const c = $('#drv .crm'); c.scrollLeft = c.scrollWidth
 }
 async function drvGo(id, back) {
@@ -185,7 +192,7 @@ const drvOpen = () => { if (me?.box === 'ok') { if (drv) drvDraw(); else drvGo('
 const drvBox = () => { if (me.box !== 'ok') { drv = null; way = []; to = '' } if ($('#home').dataset.v === 'box') drvOpen() }
 $('#drv').onclick = async e => {
   const b = e.target.closest('button,a,[data-file]'); if (!b) return
-  if (b.dataset.f) { e.preventDefault(); const g = got[b.dataset.f]; if (g && g.p >= 0 && g.p < 100) return; if (app) app.save(b.dataset.f, b.download); else if (key) fetchLocked({ ...drv.items.find(f => f.id === b.dataset.f) }); else { const a = document.createElement('a'); a.href = b.href; a.download = b.download; a.click() } return }
+  if (b.dataset.f) { e.preventDefault(); const g = got[b.dataset.f]; if (g && g.p >= 0 && g.p < 100) return; if (canOpen(b.dataset.f)) return app.view(b.dataset.f, b.download); if (app) app.save(b.dataset.f, b.download); else if (key) fetchLocked({ ...drv.items.find(f => f.id === b.dataset.f) }); else { const a = document.createElement('a'); a.href = b.href; a.download = b.download; a.click() } return }
   if ('ask' in b.dataset) { b.disabled = true; await J('/api/box', { do: 'ask' }).catch(() => {}); return }
   if ('far' in b.dataset) { app.setFar(app.far() !== 'on'); drvDraw(); return }
   if ('top' in b.dataset) { way = []; return drvGo('') }
@@ -200,7 +207,9 @@ function inDraw() { const w = app?.saveIn?.(); $('#into').hidden = !w; if (w) $(
 window.nexusIn = inDraw; $('#into button').onclick = () => app.pickIn()
 
 /* ----- inside the NEXUS app the phone itself moves the files, so it goes on with the screen off ----- */
-function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? (me?.host ? 'Not saved' : 'Try again') : g.p < 100 ? `Saving ${g.p}%` : 'Saved' }
+function savedText(id) { const g = got[id]; return !g ? 'Save' : g.p < 0 ? (me?.host ? 'Not saved' : 'Try again') : g.p < 100 ? `Saving ${g.p}%` : canOpen(id) ? 'Open' : 'Saved' }
+const canOpen = id => got[id]?.p === 100 && !!app?.view && app.has(id), saveLook = id => 'btn' + (got[id]?.p >= 0 ? '' : ' main') // only what is still to do stands out
+window.nexusNoApp = n => { $('#bad').textContent = `${n} could not be opened on this phone.` }
 window.nexusHost = v => { if (!v) return; linked = v.online; for (const f of v.out) { got[f.id] = { id: f.id, p: f.p }; if (f.error) $('#bad').textContent = f.error } show(v) } // this phone showed its code: everything is known here already
 window.nexusText = t => { goTo('text'); $('#text').value = t; $('#text').focus() }
 window.nexusSaved = g => { got[g.id] = g; if (me?.status === 'ok') list2(me); const a = $(`#drv [data-f="${CSS.escape(g.id)}"]`); if (a) a.textContent = savedText(g.id); if (g.error && $('#home').dataset.v === 'box') drvDraw(g.error); $('#bad').textContent = g.error || '' }
@@ -211,17 +220,15 @@ window.nexusFile = j => {
   draw()
 }
 /* ----- sending ----- */
-$('#pick').innerHTML = `${folder('', '').split('<span class="tx">')[0]}<b class="t">Send to the laptop</b><span class="dim">Photos, videos, anything. No size limit.</span><span class="btn main big">${ln(UP)}Choose files</span>`
-$('#pickDir').innerHTML = ln('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z') + 'Send a whole folder'
+$('#pick').innerHTML = `${folder('', '').split('<span class="tx">')[0]}<div class="say"><b class="t">Send to the laptop</b><span class="dim">Photos, videos, anything. No size limit.</span></div><div class="row two"><button class="btn main big" id="pickFiles">${ln(UP)}<span>Choose files</span></button><button class="btn" id="pickPics">${ln('M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM3.500 17l5-5 4 4 3-3 5 4M15.500 9h.01')}Photos</button><button class="btn" id="pickDir">${ln('M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z')}Folder</button></div>`
 $('#stuck').style.display = 'none'
 const tiny = /; wv\)/.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent)) // the sign-in window of the phone, not its browser
-$('#pick').onclick = () => {
-  delete $('#files').dataset.to
-  if (app) return app.pick()
-  $('#files').click()
+$('#pickPics').hidden = !!app && !app.photos; $('#pickPics').onclick = () => (app ? app.photos() : choose($('#pics'))); $('#pickFiles').onclick = () => (app ? app.pick() : choose($('#files')))
+function choose(inp) {
+  delete $('#files').dataset.to; inp.click()
   if (!tiny) return
   let opened = false; const yes = () => (opened = true) // choosing files hides or blurs this page
-  addEventListener('blur', yes, { once: true }); document.addEventListener('visibilitychange', yes, { once: true }); $('#files').addEventListener('change', yes, { once: true })
+  addEventListener('blur', yes, { once: true }); document.addEventListener('visibilitychange', yes, { once: true }); inp.addEventListener('change', yes, { once: true })
   setTimeout(() => { if (!opened && !document.hidden) { $('#stuck').hidden = false; $('#stuck').style.display = 'grid' } }, 1500)
 }
 $('#leave').onclick = async () => {
@@ -230,10 +237,12 @@ $('#leave').onclick = async () => {
   location.replace('/?leave') // loading a page makes the phone check again: the Wi-Fi now counts as working, so it stays connected
 }
 const addFiles = e => { for (const f of e.target.files) Q.push({ id: rid(), f, to: $('#files').dataset.to || '', dir: f.webkitRelativePath.split('/').slice(0, -1).join('/'), sent: 0, state: 'wait', xhrs: new Set() }); e.target.value = ''; if ($('#files').dataset.to) goTo('send'); delete $('#files').dataset.to; draw(); run() }
-$('#files').onchange = $('#tree').onchange = addFiles
+$('#files').onchange = $('#pics').onchange = $('#tree').onchange = addFiles
 $('#pickDir').hidden = app ? !app.pickFolder : tiny || !('webkitdirectory' in $('#tree'))
 $('#pickDir').onclick = () => (app ? app.pickFolder() : $('#tree').click())
 $('#stopAll').onclick = () => { for (const q of Q) if (/wait|send|again/.test(q.state)) stopOne(q) }
+$('#tidy').onclick = () => { app?.tidy?.(); for (let i = Q.length; i--;) if (!/wait|send|again/.test(Q[i].state)) Q.splice(i, 1); hist = []; drawn = 0; draw() }
+function retry(q) { if (q.app) return app.again(q.id); q.state = 'wait'; q.why = ''; q.tries = 0; drawn = 0; draw(); run() }
 const Q = []
 const SMALL = 128 << 10 // pieces shrink when the line keeps dropping and grow again when it is fast
 let bite = 1 << 20
@@ -332,7 +341,7 @@ async function run() {
   running = false; screenOn(false); draw()
 }
 function stopOne(q) { if (q.app) return app.cancel(q.id); q.state = 'stopped'; cut(q); if (q.up) J('/api/up/' + q.up, 0, 'DELETE').catch(() => {}); wake(); draw() }
-function stopAll() { for (const q of Q) if (!q.app && /wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Pick the same file again to go on from here.'; cut(q) } wake(); draw() }
+function stopAll() { for (const q of Q) if (!q.app && /wait|send|again/.test(q.state)) { q.state = 'failed'; q.why = 'Stopped. Connect again, then press Try again.'; cut(q) } wake(); draw() }
 const SAY = { wait: 'Waiting', done: 'Saved on the laptop', stopped: 'Cancelled', again: 'Connection lost. Trying again…' }
 let hist = []
 function speed() { // average of the last 3 seconds
@@ -345,22 +354,22 @@ function draw() {
   if (Date.now() - drawn < 200) { later = setTimeout(draw, 210); return }
   drawn = Date.now()
   const v = speed()
-  $('#upBox').hidden = !Q.length; $('.p1').classList.toggle('on', Q.length > 0) // the list needs the room
+  $('#upBox').hidden = !Q.length; $('.p1').classList.toggle('on', Q.length > 0); $('#pickFiles span').textContent = Q.length ? 'Files' : 'Choose files' // the list needs the room
   $('#keep').hidden = !Q.some(q => /wait|send|again/.test(q.state))
-  const live = Q.filter(q => /wait|send|again/.test(q.state)), few = Q.length <= 40 ? Q : [...Q.filter(q => !live.includes(q)).slice(-15), ...live.slice(0, 20)] // a folder can hold thousands of files
-  $('#stopAll').hidden = live.length < 2; $('#more').hidden = few === Q; $('#more').textContent = `${Q.length} files in all, ${Q.filter(q => q.state === 'done').length} saved`
+  const live = Q.filter(q => /wait|send|again/.test(q.state)), ended = Q.filter(q => !live.includes(q)), rank = q => ({ send: 0, again: 0, failed: 1, wait: 2 })[q.state] ?? 3, few = (Q.length <= 40 ? [...live, ...ended.reverse()] : [...live.slice(0, 20), ...ended.filter(q => q.state === 'failed').slice(-10), ...ended.filter(q => q.state !== 'failed').slice(-10).reverse()]).sort((a, b) => rank(a) - rank(b)) // a folder can hold thousands of files
+  $('#stopAll').hidden = live.length < 2; $('#tidy').hidden = live.length > 0 || !Q.length; $('#upBox h2').textContent = live.length ? `Sending${v > 1e4 ? ` · ${size(v)}/s` : ''}` : Q.some(q => q.state === 'failed') ? 'Not everything was sent' : 'All sent'; $('#more').hidden = Q.length <= 40; $('#more').textContent = `${Q.length} files in all, ${Q.filter(q => q.state === 'done').length} saved`
   list($('#ups'), few.map(q => {
     const on = /wait|send|again/.test(q.state)
-    return [q.id, `<div class="row">${ico(typeOf(q.f.name))}<div class="grow"><b class="cut">${esc((q.dir ? q.dir + '/' : '') + (q.saved || q.f.name))}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
-      const s = e.querySelector('[data-s]'), t = q.state === 'send' ? `${size(q.sent)} of ${size(q.f.size)}${v > 1e4 ? ` · ${size(v)}/s · ${left((q.f.size - q.sent) / v)}` : ''}` : q.state === 'failed' ? q.why : `${SAY[q.state]}${q.state === 'done' ? ' · ' + size(q.f.size) : ''}`
+    return [q.id, `<div class="row">${ico(typeOf(q.f.name))}<div class="grow"><b class="cut">${esc((q.dir ? q.dir + '/' : '') + (q.saved || q.f.name))}</b><span class="sm num" data-s></span></div>${on ? `<button class="btn" data-stop="${q.id}" aria-label="Cancel ${esc(q.f.name)}">Cancel</button>` : q.state === 'failed' && (!q.app || app.again) ? `<button class="btn main" data-again="${q.id}">Try again</button>` : ''}</div>${on ? '<div class="bar"><i></i></div>' : ''}`, e => {
+      const s = e.querySelector('[data-s]'), t = q.state === 'send' ? `${size(q.sent)} of ${size(q.f.size)}${v > 1e4 ? ` · ${left((q.f.size - q.sent) / v)}` : ''}` : q.state === 'failed' ? q.why : `${SAY[q.state]}${q.state === 'done' ? ' · ' + size(q.f.size) : ''}`
       if (s.textContent !== t) s.textContent = t
       s.className = 'sm num ' + (q.state === 'failed' ? 'bad' : 'dim')
       const b = e.querySelector('.bar i'); if (b) b.style.transform = `scaleX(${q.f.size ? q.sent / q.f.size : 1})`
     }]
-  }).reverse())
+  }))
   isle()
 }
-$('#ups').onclick = e => { const b = e.target.closest('[data-stop]'); if (b) stopOne(Q.find(q => q.id === b.dataset.stop)) }
+$('#ups').onclick = e => { const a = e.target.closest('[data-again]'); if (a) return retry(Q.find(q => q.id === a.dataset.again)); const b = e.target.closest('[data-stop]'); if (b) stopOne(Q.find(q => q.id === b.dataset.stop)) }
 function isle() {
   const q = Q.find(q => /send|again/.test(q.state)), n = Q.filter(q => /wait|send|again/.test(q.state)).length
   const t = me?.status !== 'ok' ? 'NEXUS' : !linked ? 'Reconnecting…' : q?.state === 'again' ? 'Connection lost' : q ? `Sending ${Math.floor((q.sent / (q.f.size || 1)) * 100)}%${n > 1 ? ` · ${n} files left` : ''}` : me.laptop
@@ -377,7 +386,7 @@ let flyT = null
 function toss() {
   const s = document.body.getBoundingClientRect(), a = $('#pick .fx').getBoundingClientRect(), b = $('#isle').getBoundingClientRect(), n = sheets % 3 - 1
   if (a.bottom < 0) return // scrolled away
-  fly(document.body, [a.left - s.left + a.width / 2 + n * 54, a.top - s.top + 50], [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2], { lift: 6, ms: 900, small: .25 })
+  fly(document.body, [a.left - s.left + a.width / 2 + n * a.width / 4, a.top - s.top + a.height * .28], [b.left - s.left + b.width / 2, b.top - s.top + b.height / 2], { lift: 6, ms: 900, small: .25 })
 }
 function sent() {
   $('#isle').classList.remove('pop'); void $('#isle').offsetWidth; $('#isle').classList.add('pop')
@@ -387,7 +396,7 @@ addEventListener('beforeunload', e => { if (Q.some(q => !q.app && /wait|send|aga
 $('#say').onsubmit = async e => {
   e.preventDefault(); const t = $('#text').value; if (!t.trim()) return
   $('#sendText').disabled = true
-  try { if (me?.host) app.say(t); else await J('/api/text', { text: t }); $('#text').value = ''; $('#said').className = 'sm dim'; $('#said').textContent = `Sent to the ${word()}.` } catch (e) { $('#said').className = 'sm bad'; $('#said').textContent = e.code ? e.message : 'Not sent. Check the connection and try again.' }
+  try { if (me?.host) app.say(t); else await J('/api/text', { text: t }); talk.push({ id: 'me-' + rid(), text: t, me: true }); fresh = true; talkDraw(); $('#text').value = ''; $('#said').className = 'sm dim'; $('#said').textContent = `Sent to the ${word()}.` } catch (e) { $('#said').className = 'sm bad'; $('#said').textContent = e.code ? e.message : 'Not sent. Check the connection and try again.' }
   $('#sendText').disabled = false; setTimeout(() => ($('#said').textContent = ''), 4000)
 }
 if (app) { JSON.parse(app.list()).forEach(nexusFile); $('#keep').textContent = 'You can turn the screen off. NEXUS goes on sending.' } else if (/Android/.test(navigator.userAgent) && !tiny) $('#getApp').hidden = false

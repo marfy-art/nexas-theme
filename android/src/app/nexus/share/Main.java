@@ -208,6 +208,12 @@ public class Main extends Activity implements Link.Watcher {
   private final class Bridge { // only the laptop's own page is ever loaded in here
     @JavascriptInterface public void pick() { runOnUiThread(() -> pickFiles(3)); }
     @JavascriptInterface public void pickFolder() { runOnUiThread(() -> open(4)); }
+    @JavascriptInterface public void photos() { runOnUiThread(() -> pickFiles(3, "image/*", "video/*")); }
+    @JavascriptInterface public void again(String id) { link.again(id); }
+    @JavascriptInterface public void tidy() { link.tidy(); }
+    @JavascriptInterface public boolean has(String id) { return link.spot(id) != null; }
+    @JavascriptInterface public void view(String id, String name) { runOnUiThread(() -> showFile(id, name)); }
+    @JavascriptInterface public void browse(String url) { runOnUiThread(() -> { if (url.matches("(?i)https?://\\S+")) try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (RuntimeException ignored) { } }); }
     @JavascriptInterface public void cancel(String id) { link.cancel(id); }
     @JavascriptInterface public String list() { return link.list(); }
     @JavascriptInterface public void save(String id, String name) { link.save(id, name); }
@@ -262,8 +268,13 @@ public class Main extends Activity implements Link.Watcher {
   @Override public void host() { Host h = link.host; if (h != null && web != null) js("nexusHost", h.view()); hold(); }
   private void hold() { if (link.state == Link.State.WAITING) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else awake(); }
   private void awake() { if (link.busy()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
-  private void pickFiles(int code) {
-    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+  /** A file that was saved here opens in the app the phone uses for it. */
+  private void showFile(String id, String name) {
+    Uri u = link.spot(id); if (u == null) return; int d = name.lastIndexOf('.'); String t = d < 0 ? null : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(d + 1).toLowerCase(java.util.Locale.ROOT));
+    try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, t == null ? "*/*" : t).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (RuntimeException e) { js("nexusNoApp", JSONObject.quote(name)); } // no app for it, or the file was deleted
+  }
+  private void pickFiles(int code, String... types) {
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); if (types.length > 0) i.putExtra(Intent.EXTRA_MIME_TYPES, types);
     try { startActivityForResult(i, code); } catch (android.content.ActivityNotFoundException e) { startActivityForResult(i.setAction(Intent.ACTION_GET_CONTENT), code); }
   }
   @Override protected void onActivityResult(int code, int ok, Intent d) {

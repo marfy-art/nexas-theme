@@ -4,11 +4,20 @@ One scan joins the laptop's own Wi-Fi and opens the share page. The app moves th
 Next time it joins the same laptop without a scan.
 
 - **Get it:** open the share page in the phone's browser and press **Get it** under "NEXUS app". Android asks once if this browser may install apps.
-- **Build:** `node android/build.mjs` makes `share/ui/nexus.apk`. It needs Java 17 and the Android build tools 34, in `~/.nexus-tools` or at `JAVA_HOME` and `ANDROID_HOME`. No Gradle, no other libraries.
+- **Build:** `node android/build.mjs` makes two files of the same app, see **Notifications** below. It needs Java 17 and the Android build tools 34, in `~/.nexus-tools` or at `JAVA_HOME` and `ANDROID_HOME`. No Gradle, no other libraries.
 - **Signing key:** made on the first build in `~/.nexus-android`. It is not in the project. Keep a copy: without it, people must uninstall the app before a new version.
 - **Tests:** `node android/test/send.mjs` runs the real sending code against a real server over a line that keeps breaking. `QrTest` reads codes from simulated camera pictures.
 
 `node android/test/near.mjs` runs phone to phone over a breaking line, the NFC code, and the files of a phone against the real laptop server. The Wi-Fi itself, NFC and the questions Android asks need real phones.
+
+## Notifications
+
+Google Play Protect can block an app that is downloaded in a browser, a messaging app or a file manager when it may read notifications ("App blocked to protect your device"). Google says this is on in some countries. So there are two files, with the same key and version:
+
+- `share/ui/nexus.apk` is the one behind **Get it**. It has everything except reading notifications.
+- `android/nexus-full.apk` has notifications too. Connect the phone with a USB cable and double-click `android/install-usb.bat`, or run `node android/usb.mjs`. It goes over the first one and keeps its settings. It needs `adb` from Google's [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools).
+- Update the full app by cable too. An update from the phone page takes the notifications away again.
+- For customers, the lasting way is the Play Store, or an [appeal to Play Protect](https://support.google.com/googleplay/android-developer/contact/protectappeals). Google's [rules](https://developers.google.com/android/play-protect/warning-dev-guidance) name home screens as an allowed use when the user agrees first.
 
 ## Phone to phone
 
@@ -30,9 +39,9 @@ The same app is also a home screen (launcher): open **NEXUS**, press **Use NEXUS
 - Its look is `phone-launcher.html`. The build packs that page into the app, so the design and the real thing are one file. In a browser it stays a design with sample apps.
 - `Home` gives the page the real apps, icons, battery, Wi-Fi state, volume, brightness, torch and quiet mode. The page never uses the internet.
 - `Notes` reads notifications for the island, only after the user allows it in Android. On Android 13 or newer an app that did not come from the Play Store needs one more step first: App info, the three dots, **Allow restricted settings**.
-- Hold an app to move it, change it, take it off, or uninstall it. Hold an empty place for Theme.
+- Hold an app and drag it to another place, or let go for a menu: change it, take it off, or uninstall it. Touch the clock to open the Clock app. Hold an empty place for Theme.
 - Android does not let any launcher change the status bar panel, the lock screen (only its picture), Settings, or the inside of other apps. Wi-Fi and Bluetooth open Android's own panel.
 
-The other pages (scan, joining, Send, From laptop, Text) take their look from the home screen: `Home` hands it to `Look`, which keeps the colours and a small soft picture of the wallpaper. The page for files is `share/ui/phone.html`; the build packs it into the app, so the app does not wait for a newer laptop version to look right. Phones without the app get the same page from the laptop.
+The other pages (scan, joining, Send, Receive, Text) take their look from the home screen: `Home` hands it to `Look`, which keeps the colours and a small soft picture of the wallpaper. The page for files is `share/ui/phone.html`; the build packs it into the app, so the app does not wait for a newer laptop version to look right. Phones without the app get the same page from the laptop.
 
 Files: `Main` is the window, `Eye` the camera, `Qr` reads the code, `Link` joins the Wi-Fi and moves files, `Stay` keeps it running with the screen off.

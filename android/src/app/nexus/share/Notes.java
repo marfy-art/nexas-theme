@@ -18,7 +18,9 @@ import org.json.JSONObject;
 /** The notifications of all apps, for the island. Only after the user allows it in Android. Nothing is kept or sent anywhere. */
 public class Notes extends NotificationListenerService {
   private static volatile Notes self;
-  static boolean on(Context c) { return c.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(c, Notes.class)); }
+  /** Only the full app has this part. The one from the phone page is built without it, see build.mjs. */
+  static boolean has(Context c) { try { c.getPackageManager().getServiceInfo(new ComponentName(c, Notes.class), 0); return true; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; } }
+  static boolean on(Context c) { return has(c) && c.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(c, Notes.class)); }
   @Override public void onListenerConnected() { self = this; change(null); }
   @Override public void onListenerDisconnected() { self = null; change(null); }
   @Override public void onDestroy() { self = null; super.onDestroy(); }

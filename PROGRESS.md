@@ -38,7 +38,13 @@ Browser-e namuna, ar Android app-er bhitore asol launcher (`android/`, `Home.jav
 - [x] Home, All apps, Controls, Laptop ar Theme app-er design; icon-er rong wallpaper theke ashe
 - [x] One click open ar gaan phone-e nei
 - [x] Asol launcher: phone-er app, icon, dock, khuja, Controls, notification, Theme, nijer chobi, lock screen-er wallpaper
-- [x] App-er bhitorer page (scan, connect, Send, From laptop, Text) launcher-er design-e, wallpaper ar rong Theme theke
+- [x] App-er bhitorer page (scan, connect, Send, Receive, Text) launcher-er design-e, wallpaper ar rong Theme theke
+- [x] UX: prothom-bar "How it works", app dhore tene jayga bodlano, Used most, Controls-e battery ar Settings, Auto mode, reset-er age jiggasha
+- [x] Share page UX: Files/Photos/Folder, ja jacche ta upore, Try again, Clear list, Save all, Open, dui diker text, folder-e khoja, PIN nije nije connect
+- [ ] Ei Java kaj gulo (Photos, Open, Try again, link khola, Auto mode) Windows PC-te build kore asol phone-e dekha
+- [x] Duita APK-r build: phone page-er ta notification chhara, `android/nexus-full.apk` notification shoho, USB diye install (`android/install-usb.bat`)
+- [ ] Duita notun APK Windows PC-te build kora, tarpor asol phone-e install kore dekha
+- [ ] Customer-er jonno notification: Play Store, ba Play Protect-e appeal
 - [ ] Asol phone-e launcher test: Home button, back, notification, icon, speed
 
 ### Phone file share (`share/`)
