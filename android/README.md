@@ -38,6 +38,9 @@ The same app is also a home screen (launcher): open **NEXUS**, press **Use NEXUS
 
 - Its look is `phone-launcher.html`. The build packs that page into the app, so the design and the real thing are one file. In a browser it stays a design with sample apps.
 - `Home` gives the page the real apps, icons, battery, Wi-Fi state, volume, brightness, torch and quiet mode. The page never uses the internet.
+- **Clock:** hold it for its design, size, weight, colour and glass. With the user's own photo, `cutOut()` in the page finds what stands in front and the clock goes behind it. All of it runs on the phone; Android's own `FaceDetector` helps with people, and **Choose** lets the user correct it with a finger.
+- **Island:** `Home.camera()` tells the page where the front camera is. In the middle, the island goes around it; in a corner, it sits beside it; a wide notch stays above it.
+- **Lock screen:** the picture follows the theme (switch in Theme). Android draws the lock screen clock and the recent apps screen itself; an app cannot change those.
 - `Notes` reads notifications for the island, only after the user allows it in Android. On Android 13 or newer an app that did not come from the Play Store needs one more step first: App info, the three dots, **Allow restricted settings**.
 - Hold an app and drag it to another place, or let go for a menu: change it, take it off, or uninstall it. Touch the clock to open the Clock app. Hold an empty place for Theme.
 - Android does not let any launcher change the status bar panel, the lock screen (only its picture), Settings, or the inside of other apps. Wi-Fi and Bluetooth open Android's own panel.

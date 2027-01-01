@@ -41,10 +41,12 @@ Browser-e namuna, ar Android app-er bhitore asol launcher (`android/`, `Home.jav
 - [x] App-er bhitorer page (scan, connect, Send, Receive, Text) launcher-er design-e, wallpaper ar rong Theme theke
 - [x] UX: prothom-bar "How it works", app dhore tene jayga bodlano, Used most, Controls-e battery ar Settings, Auto mode, reset-er age jiggasha
 - [x] Share page UX: Files/Photos/Folder, ja jacche ta upore, Try again, Clear list, Save all, Open, dui diker text, folder-e khoja, PIN nije nije connect
-- [ ] Ei Java kaj gulo (Photos, Open, Try again, link khola, Auto mode) asol phone-e dekha (build hoyeche, v2.3)
+- [x] v2.4: laptop ar date card bad, ekta Share icon; island camera-r charpashe; clock-er 5 ta design, size, motai, rong ar glass; clock chobir manusher pichone; Controls angul diye tana ar bondho; lock screen-er wallpaper nije bodlay; chhoto phone theke tablet porjonto
+- [ ] Ei Java kaj gulo (Photos, Open, Try again, link khola, Auto mode, camera-r jayga, mukh khoja, lock screen) asol phone-e dekha (build hoyeche, v2.4)
 - [x] Duita APK-r build: phone page-er ta notification chhara, `android/nexus-full.apk` notification shoho, USB diye install (`android/install-usb.bat`)
 - [x] Duita notun APK (v2.3) Mac-e build kora. Notun key: purono app age uninstall korte hobe, porer shob build-e ei key lagbe
-- [ ] v2.3 asol phone-e install kore dekha
+- [x] v2.3 asol phone-e install hoyeche
+- [ ] v2.4 asol phone-e install kore dekha
 - [ ] Customer-er jonno notification: Play Store, ba Play Protect-e appeal
 - [ ] Asol phone-e launcher test: Home button, back, notification, icon, speed
 

@@ -20,12 +20,17 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ImageDecoder;
+import android.graphics.Path;
+import android.graphics.PointF;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
+import android.media.FaceDetector;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -41,6 +46,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.util.Base64;
+import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
@@ -78,7 +84,7 @@ public class Home extends Activity {
   private static final String SITE = "https://home.nexus.invalid/"; // never leaves the phone: every request is answered in answer()
   static Home open; // the window that is there now, for Notes
   private final Handler ui = new Handler(Looper.getMainLooper()); private final ExecutorService work = Executors.newSingleThreadExecutor();
-  private FrameLayout root; private WebView web; private boolean ready, front, torch; private String lamp; private int top, bottom;
+  private FrameLayout root; private WebView web; private boolean ready, front, torch; private String lamp; private int top, bottom; private Rect camera;
 
   /* ----- the window ----- */
   @Override protected void onCreate(Bundle b) {
@@ -102,11 +108,17 @@ public class Home extends Activity {
     else root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
   }
   @SuppressWarnings("deprecation") private void insets(WindowInsets i) {
-    int key, nav; top = i.getDisplayCutout() == null ? 0 : i.getDisplayCutout().getSafeInsetTop();
+    int key, nav; DisplayCutout k = i.getDisplayCutout(); top = k == null ? 0 : k.getSafeInsetTop(); camera = camera(k);
     if (Build.VERSION.SDK_INT >= 30) { key = i.getInsets(WindowInsets.Type.ime()).bottom; nav = i.getInsets(WindowInsets.Type.navigationBars()).bottom; } else { nav = i.getStableInsetBottom(); key = i.getSystemWindowInsetBottom() > nav ? i.getSystemWindowInsetBottom() : 0; }
     bottom = key > nav ? 0 : nav; root.setPadding(0, 0, 0, key > nav ? key : 0); edges();
   }
-  private void edges() { float d = getResources().getDisplayMetrics().density; js("nexusEdges(" + Math.round(top / d) + "," + Math.round(bottom / d) + ")"); }
+  // where the front camera is, so the island can go around it. The path is exact; the box around it often reaches up to the edge of the screen
+  private static Rect camera(DisplayCutout k) {
+    if (k == null) return null; Rect r = new Rect(k.getBoundingRectTop());
+    if (Build.VERSION.SDK_INT >= 31) { Path p = k.getCutoutPath(); if (p != null) { RectF f = new RectF(); p.computeBounds(f, true); Rect x = new Rect(); f.roundOut(x); if (!x.isEmpty() && (r.isEmpty() || Rect.intersects(r, x)) && x.height() < 4 * Math.max(1, r.height())) r = x; } }
+    if (r.isEmpty()) return null; if (r.height() > r.width()) r.top = r.bottom - r.width(); return r;
+  }
+  private void edges() { float d = getResources().getDisplayMetrics().density; Rect c = camera; js("nexusEdges(" + Math.round(top / d) + "," + Math.round(bottom / d) + "," + (c == null ? "null" : "[" + c.left / d + "," + c.top / d + "," + c.width() / d + "," + c.height() / d + "]") + ")"); }
 
   @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"}) private void page() {
     ready = false; web = new WebView(this); web.setBackgroundColor(0); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100); s.setSupportZoom(false);
@@ -129,12 +141,22 @@ public class Home extends Activity {
         String p = u.getPath() == null ? "/" : u.getPath();
         if (p.equals("/")) return give("text/html", getAssets().open("home.html"), false);
         if (p.equals("/own.jpg") && own().exists()) return give("image/jpeg", new FileInputStream(own()), false);
+        if (p.equals("/own.json") && faces().exists()) return give("application/json", new FileInputStream(faces()), false);
         if (p.equals("/icon")) { byte[] b = icon(u.getQueryParameter("a"), u.getQueryParameter("l")); if (b != null) return give("image/png", new ByteArrayInputStream(b), true); }
       }
     } catch (IOException | RuntimeException ignored) { }
     return new WebResourceResponse("text/plain", "utf-8", 404, "Not here", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
   }
   private static WebResourceResponse give(String type, InputStream in, boolean keep) { Map<String, String> h = new HashMap<>(); h.put("Cache-Control", keep ? "max-age=2592000" : "no-store"); return new WebResourceResponse(type, type.startsWith("text") ? "utf-8" : null, 200, "OK", h, in); }
+  private File faces() { return new File(getFilesDir(), "own.json"); }
+  // Android's own face finder, on the phone: a person in the photo stands in front of the clock. Each face is [x, y, size], as parts of the picture
+  private static String faces(Bitmap b) {
+    JSONArray l = new JSONArray();
+    try { int w = Math.max(2, Math.min(600, b.getWidth()) / 2 * 2), h = Math.max(2, Math.round((float) b.getHeight() * w / b.getWidth())); Bitmap s = Bitmap.createScaledBitmap(b, w, h, true), t = s.copy(Bitmap.Config.RGB_565, false); FaceDetector.Face[] f = new FaceDetector.Face[4]; int n = new FaceDetector(w, h, 4).findFaces(t, f);
+      for (int i = 0; i < n; i++) if (f[i].confidence() > .42f) { PointF p = new PointF(); f[i].getMidPoint(p); float e = f[i].eyesDistance(); l.put(new JSONArray().put(p.x / w).put((p.y + e * .3) / h).put(e * 2.3 / w)); }
+    } catch (JSONException | RuntimeException ignored) { }
+    return l.toString();
+  }
   private File own() { return new File(getFilesDir(), "own.jpg"); }
   // layer "all": the app's own icon as a full square, the page rounds it. "mono": its one-colour shape. "front": without its background
   private byte[] icon(String id, String layer) {
@@ -228,14 +250,14 @@ public class Home extends Activity {
       go(new Intent(Settings.ACTION_HOME_SETTINGS)); }); }
     @JavascriptInterface public void photo() { run(() -> { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"); try { startActivityForResult(i, 8); } catch (ActivityNotFoundException e) { startActivityForResult(i.setAction(Intent.ACTION_GET_CONTENT), 8); } }); }
     @JavascriptInterface public void look(String json, String jpeg) { work.execute(() -> { try { Look.keep(Home.this, json, jpeg); } catch (IOException | RuntimeException ignored) { } }); }
-    @JavascriptInterface public void wallpaper(String jpeg) { work.execute(() -> { boolean ok = false; try { byte[] b = Base64.decode(jpeg.substring(jpeg.indexOf(',') + 1), Base64.DEFAULT); Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length); if (m != null) { WallpaperManager.getInstance(Home.this).setBitmap(m, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK); ok = true; } } catch (IOException | RuntimeException ignored) { } js(ok ? "say(P,'It is on the lock screen now')" : "say(P,'This phone did not allow that')"); }); }
+    @JavascriptInterface public void paper(String jpeg) { work.execute(() -> { boolean ok = false; try { byte[] b = Base64.decode(jpeg.substring(jpeg.indexOf(',') + 1), Base64.DEFAULT); Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length); if (m != null) { WallpaperManager.getInstance(Home.this).setBitmap(m, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK); ok = true; } } catch (IOException | RuntimeException ignored) { } if (!ok) js("delete localStorage.nexusPaper"); }); }
   }
   @Override protected void onActivityResult(int code, int ok, Intent d) {
     if (code == 7) { if (!isHome() && ok != RESULT_OK) go(new Intent(Settings.ACTION_HOME_SETTINGS)); tell(); return; } // some phones do not show the question
     if (code != 8 || ok != RESULT_OK || d == null || d.getData() == null) return; Uri u = d.getData();
     work.execute(() -> { File t = new File(getFilesDir(), "own.tmp"); try {
       Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (x, i, s) -> { x.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); double f = 2400.0 / Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (f < 1) x.setTargetSize(Math.max(1, (int) (i.getSize().getWidth() * f)), Math.max(1, (int) (i.getSize().getHeight() * f))); });
-      try (FileOutputStream o = new FileOutputStream(t)) { b.compress(Bitmap.CompressFormat.JPEG, 90, o); } if (!t.renameTo(own())) throw new IOException(); js("nexusPhoto()");
+      try (FileOutputStream o = new FileOutputStream(t)) { b.compress(Bitmap.CompressFormat.JPEG, 90, o); } try (FileOutputStream o = new FileOutputStream(faces())) { o.write(faces(b).getBytes()); } if (!t.renameTo(own())) throw new IOException(); js("nexusPhoto(true)");
     } catch (IOException | RuntimeException e) { js("say(P,'That picture could not be opened')"); } });
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); js("nexusBack(true)"); }
